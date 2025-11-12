@@ -1,0 +1,418 @@
+#include <iostream>
+#include <vector>
+using namespace std;
+
+struct Process {
+    int pid, arrival, completion, burst, turnaround, waiting;
+    int priority;
+    bool done = false;
+};
+
+int main() {
+    int n;
+    cout << "Enter number of processes: ";
+    cin >> n;
+
+    vector<Process> p(n);
+
+    for (int i = 0; i < n; i++) {
+        cout << "\nEnter arrival and burst for process " << i+1 << " ";
+        cin >> p[i].arrival >> p[i].burst;
+        cout << "\nEnter priority of process " << i+1 << ": ";
+        cin >> p[i].priority;
+        p[i].pid = i+1;
+    }
+    int completed = 0;
+    int current_time = 0;
+    int total_TAT;
+    int total_WT;
+
+
+    while (completed < n) {
+        int idx = -1;
+        int bestPriority = 65532;
+
+        for (int i = 0; i < n; i++) {
+            if (p[i].done == false && p[i].arrival <=current_time) {
+                if (p[i].priority < bestPriority) {
+                    bestPriority = p[i].priority;
+                    idx = i;
+                }
+            }
+        }
+        if (idx == -1) {
+            current_time++;
+            continue;
+        }
+
+        //execute selected process completely.
+        current_time += p[idx].burst;
+        p[idx].completion = current_time;
+        p[idx].turnaround = current_time - p[idx].arrival;
+        p[idx].waiting = p[idx].turnaround - p[idx].burst;
+        p[idx].done = true;
+        completed++;
+
+        cout << "\nProcess " <<p[idx].pid << " ";
+        total_TAT = p[idx].turnaround;
+        total_WT = p[idx].waiting;
+    }
+
+    cout << "\n\nPID\tAT\tBT\tPR\tCT\tTAT\tWT\n";
+    for (auto &pr : p) {
+        cout << pr.pid << "\t" << pr.arrival << "\t" << pr.burst
+             << "\t" << pr.priority << "\t" << pr.completion
+             << "\t" << pr.turnaround << "\t" << pr.waiting << "\n";
+    }
+
+    cout << "\nAverage Turnaround Time: " << total_TAT / n;
+    cout << "\nAverage Waiting Time: " << total_WT / n;
+}
+
+
+
+
+
+
+
+
+
+
+//explaination
+
+/*
+🧩 Line-by-Line Explanation
+#include <iostream>
+#include <vector>
+using namespace std;
+
+
+Includes standard libraries:
+
+<iostream> for input/output.
+
+<vector> for dynamic array.
+
+using namespace std; avoids writing std::.
+
+🧱 Process Structure
+struct Process {
+    int pid, arrival, completion, burst, turnaround, waiting;
+    int priority;
+    bool done = false;
+};
+
+
+Defines a structure for storing process details.
+
+pid — Process ID
+
+arrival — Arrival Time (AT)
+
+burst — Burst Time (BT)
+
+priority — Priority value
+
+completion — Completion Time (CT)
+
+turnaround — Turnaround Time (TAT = CT − AT)
+
+waiting — Waiting Time (WT = TAT − BT)
+
+done — Boolean flag to check if process is completed.
+
+⚠️ Note: In this program, smaller number = higher priority.
+
+🧮 Input Section
+int n;
+cout << "Enter number of processes: ";
+cin >> n;
+
+vector<Process> p(n);
+
+
+Reads total number of processes.
+
+Creates a vector of that many Process objects.
+
+for (int i = 0; i < n; i++) {
+    cout << "\nEnter arrival and burst for process " << i+1 << " ";
+    cin >> p[i].arrival >> p[i].burst;
+    cout << "\nEnter priority of process " << i+1 << ": ";
+    cin >> p[i].priority;
+    p[i].pid = i+1;
+}
+
+
+Takes input for:
+
+Arrival Time
+
+Burst Time
+
+Priority
+
+Assigns process ID as i + 1.
+
+Example Input:
+
+Enter number of processes: 3
+Enter arrival and burst for process 1: 0 5
+Enter priority of process 1: 3
+Enter arrival and burst for process 2: 1 2
+Enter priority of process 2: 1
+Enter arrival and burst for process 3: 2 3
+Enter priority of process 3: 2
+
+🧭 Initialization
+int completed = 0;
+int current_time = 0;
+int total_TAT;
+int total_WT;
+
+
+completed: counts how many processes have finished.
+
+current_time: simulates CPU clock.
+
+total_TAT, total_WT: store totals for average calculations (⚠️ should be initialized to 0 — currently a minor bug).
+
+🧠 Main Scheduling Loop
+while (completed < n) {
+
+
+Loop continues until all processes are completed.
+
+🔹 Step 1: Select Ready Process with Highest Priority
+    int idx = -1;
+    int bestPriority = 65532;
+
+    for (int i = 0; i < n; i++) {
+        if (p[i].done == false && p[i].arrival <= current_time) {
+            if (p[i].priority < bestPriority) {
+                bestPriority = p[i].priority;
+                idx = i;
+            }
+        }
+    }
+
+
+Scans through all processes to find one:
+
+Not completed (done == false)
+
+Has already arrived (arrival <= current_time)
+
+Has the highest priority (i.e., smallest priority number)
+
+Stores index of selected process in idx.
+
+🔹 Step 2: Handle CPU Idle Time
+    if (idx == -1) {
+        current_time++;
+        continue;
+    }
+
+
+If no process is ready yet, increment current_time — CPU idle.
+
+🔹 Step 3: Execute the Selected Process Completely
+    //execute selected process completely.
+    current_time += p[idx].burst;
+    p[idx].completion = current_time;
+    p[idx].turnaround = current_time - p[idx].arrival;
+    p[idx].waiting = p[idx].turnaround - p[idx].burst;
+    p[idx].done = true;
+    completed++;
+
+
+Non-preemptive means: once a process starts, it runs till completion.
+
+CPU time moves forward by its burst time.
+
+Then calculates:
+
+CT = current_time
+
+TAT = CT − AT
+
+WT = TAT − BT
+
+Marks process as done and increments completed.
+
+🔹 Step 4: (Debug/Display)
+    cout << "\nProcess " <<p[idx].pid << " ";
+    total_TAT = p[idx].turnaround;
+    total_WT = p[idx].waiting;
+
+
+Prints which process executed.
+
+⚠️ Minor bug: total_TAT and total_WT should accumulate using +=, not overwrite with =.
+
+Correct logic should be:
+
+total_TAT += p[idx].turnaround;
+total_WT += p[idx].waiting;
+
+🧾 Step 5: Final Output
+cout << "\n\nPID\tAT\tBT\tPR\tCT\tTAT\tWT\n";
+for (auto &pr : p) {
+    cout << pr.pid << "\t" << pr.arrival << "\t" << pr.burst
+         << "\t" << pr.priority << "\t" << pr.completion
+         << "\t" << pr.turnaround << "\t" << pr.waiting << "\n";
+}
+
+
+Prints a process table showing:
+
+Process ID, Arrival, Burst, Priority, Completion, Turnaround, Waiting.
+
+🧮 Step 6: Display Averages
+cout << "\nAverage Turnaround Time: " << total_TAT / n;
+cout << "\nAverage Waiting Time: " << total_WT / n;
+
+
+Calculates average turnaround and waiting times (integer division here, so decimals truncated).
+
+🧠 Algorithm Summary
+Term	Meaning	Formula
+CT	Completion Time	When process finishes execution
+TAT	Turnaround Time	CT − AT
+WT	Waiting Time	TAT − BT
+
+Scheduling Type: Priority Scheduling
+
+Nature: Non-Preemptive (runs one process till completion)
+
+Selection Rule: Lowest numeric priority value ⇒ Highest priority
+
+If CPU idle: Time increments until next process arrives.
+
+⚙️ Example (for viva)
+
+Input:
+
+3
+0 5 2
+1 3 1
+2 4 3
+
+
+Execution Order:
+
+P1 arrives first (priority 2) → executes.
+
+After P1 finishes, P2 (priority 1) arrives → executes next.
+
+Finally P3 (priority 3).
+
+Output Table (example):
+
+PID   AT   BT   PR   CT   TAT   WT
+1     0    5    2    5    5     0
+2     1    3    1    8    7     4
+3     2    4    3    12   10    6
+
+⚡ Complexity
+
+Time complexity: O(n²) — because for each completion, the code scans all n processes to find the highest priority.
+
+Space complexity: O(n) — vector stores process data.
+
+🧩 Important Notes (for viva)
+
+Lower number = higher priority.
+
+Non-preemptive: process runs till completion.
+
+CPU may remain idle until first process arrives.
+
+Starvation can occur — low priority processes may wait long.
+
+total_TAT and total_WT should be initialized to 0 and use +=.
+
+No tie-breaking for same priority; first found gets executed.
+
+Integer division in averages truncates decimals (use float for precision).
+
+💬 Viva / Cross Questions with Answers
+🔹 Basic Concept
+
+Q: What is Priority Scheduling?
+A: Each process is assigned a priority; CPU executes the process with the highest priority first.
+
+Q: Is this preemptive or non-preemptive?
+A: Non-preemptive — once a process starts, it runs till completion.
+
+Q: What does a lower priority number mean?
+A: It means a higher priority in this program.
+
+Q: How do you calculate Turnaround and Waiting Times?
+A:
+
+TAT = CT − AT
+
+WT = TAT − BT
+
+Q: How do you handle idle CPU time?
+A: If no process has arrived (idx == -1), increment current_time++.
+
+🔹 Program-Specific
+
+Q: Why use done boolean?
+A: To mark completed processes and prevent them from being selected again.
+
+Q: Why use bestPriority = 65532?
+A: Acts as infinity for initial comparison; ensures any valid priority is smaller.
+
+Q: Why is total_TAT overwritten instead of accumulated?
+A: It's a small bug — it should use += to calculate correct averages.
+
+Q: What is the time complexity?
+A: O(n²) because each selection scans all processes.
+
+Q: How can starvation be avoided?
+A: Use aging — gradually increase priority of waiting processes.
+
+🔹 Theoretical
+
+Q: What is the main disadvantage of Priority Scheduling?
+A: It can cause starvation for low-priority processes.
+
+Q: How can you make this algorithm preemptive?
+A: Continuously check for new arrivals; if a new process has higher priority than the running one, preempt the CPU.
+
+Q: If two processes have the same priority, how will you handle it?
+A: Tie-break by arrival time (earlier arrival first) or by PID.
+
+Q: How can you calculate CPU utilization?
+A:
+
+CPU Utilization
+=
+Total Busy Time
+Last Completion Time - First Arrival Time
+×
+100
+CPU Utilization=
+Last Completion Time - First Arrival Time
+Total Busy Time
+	​
+
+×100
+
+Q: Why is average computed as integer division?
+A: Because both totals and n are integers; use float or double for exact decimal results.
+
+🔹 Quick 1-Minute Summary for Viva
+
+“This program implements Non-Preemptive Priority Scheduling.
+Each process has a priority — lower number means higher priority.
+At any time, the CPU selects the ready process with the highest priority and executes it to completion.
+If no process has arrived, CPU stays idle.
+It calculates Completion Time, Turnaround Time, and Waiting Time for each process and prints averages.
+It can suffer from starvation, which can be reduced by aging.”
+
+
+*/

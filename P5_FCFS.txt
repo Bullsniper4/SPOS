@@ -1,0 +1,299 @@
+#include <iostream>
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+struct Process {
+    int pid;
+    int arrival;
+    int completion;
+    int burst;
+    int turnaround;
+    int waiting;
+    int remaining;
+};
+
+void FCFS(vector<Process> p, int n) {
+
+    sort(p.begin(), p.end(), [] (auto &a, auto &b) {
+         return a.arrival < b.arrival;
+         });
+
+    int current_time = 0;
+    for (int i = 0; i < n; i++) {
+        if (current_time < p[i].arrival) {
+            current_time = p[i].arrival;
+        }
+        p[i].completion = current_time + p[i].burst;
+        p[i].turnaround = p[i].completion - p[i].arrival;
+        p[i].waiting = p[i].turnaround - p[i].burst;
+
+        current_time = p[i].completion;
+    }
+
+    double total_TAT = 0, total_WT = 0;
+    cout << "\nPID \t AT \t CT \t TAT \t TWT \n";
+    for (auto &pr: p) {
+        cout << pr.pid << "\t" << pr.arrival << "\t" <<pr.completion<< "\t" << pr.turnaround << "\t" <<pr.waiting << "\n";
+        total_TAT += pr.turnaround;
+        total_WT += pr.waiting;
+    }
+    cout << "Average turnaround time: " << total_TAT / n << endl;
+    cout << "Average Waiting time: " << total_WT / n << endl;
+}
+
+int main () {
+    int n;
+    cout << "Enter number of processes: ";
+    cin >> n;
+
+    vector<Process> l(n);
+    for (int i = 0; i < n; i++) {
+        cout << "\nEnter Arrival and Burst time for process " << i + 1 << " ";
+        cin >> l[i].arrival >> l[i].burst;
+        l[i].pid = i + 1;
+    }
+    FCFS(l, n);
+
+
+
+    return 0;
+
+}
+
+
+
+
+
+
+
+
+
+
+// expalination
+
+/*
+Full line-by-line explanation
+#include <iostream>
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+
+Includes standard headers:
+
+<iostream> for input/output (cin, cout).
+
+<vector> for std::vector.
+
+<algorithm> for std::sort.
+
+using namespace std; avoids writing std:: everywhere.
+
+struct Process {
+    int pid;
+    int arrival;
+    int completion;
+    int burst;
+    int turnaround;
+    int waiting;
+    int remaining;
+};
+
+
+Defines a Process struct with fields:
+
+pid — process id (you set to i+1).
+
+arrival — arrival time (AT).
+
+burst — CPU burst time (BT).
+
+completion — completion time (CT) (to be computed).
+
+turnaround — TAT = CT − AT.
+
+waiting — WT = TAT − BT.
+
+remaining — leftover field (not used in FCFS; useful for preemptive algos).
+
+void FCFS(vector<Process> p, int n) {
+
+
+FCFS function takes a copy of the process vector p and the count n. Copy semantics mean calling code's original vector won't be modified inside FCFS.
+
+    sort(p.begin(), p.end(), [] (auto &a, auto &b) {
+         return a.arrival < b.arrival;
+         });
+
+
+Sorts processes by arrival time ascending using a lambda comparator.
+
+Note: no tie-breaker is provided — if two processes have same arrival time, the relative order after sort is unspecified (you may mention stable sort or tie-break on PID).
+
+    int current_time = 0;
+    for (int i = 0; i < n; i++) {
+        if (current_time < p[i].arrival) {
+            current_time = p[i].arrival;
+        }
+        p[i].completion = current_time + p[i].burst;
+        p[i].turnaround = p[i].completion - p[i].arrival;
+        p[i].waiting = p[i].turnaround - p[i].burst;
+
+        current_time = p[i].completion;
+    }
+
+
+current_time simulates the CPU clock.
+
+For each process in arrival order:
+
+If CPU is idle (current_time < arrival), jump current_time to the process arrival (current_time = p[i].arrival).
+
+Compute completion = current_time + burst (process runs to completion).
+
+Compute turnaround = completion − arrival.
+
+Compute waiting = turnaround − burst.
+
+Advance current_time to the new completion.
+
+This implements non-preemptive FCFS semantics.
+
+    double total_TAT = 0, total_WT = 0;
+    cout << "\nPID \t AT \t CT \t TAT \t TWT \n";
+    for (auto &pr: p) {
+        cout << pr.pid << "\t" << pr.arrival << "\t" <<pr.completion<< "\t" << pr.turnaround << "\t" <<pr.waiting << "\n";
+        total_TAT += pr.turnaround;
+        total_WT += pr.waiting;
+    }
+    cout << "Average turnaround time: " << total_TAT / n << endl;
+    cout << "Average Waiting time: " << total_WT / n << endl;
+}
+
+
+Prints header and one line per process showing pid, AT, CT, TAT, WT.
+
+Sums turnaround and waiting to compute averages; prints average TAT and WT.
+
+Note: TWT label seems to be intended as WT (typo in header), but printed values are correct.
+
+int main () {
+    int n;
+    cout << "Enter number of processes: ";
+    cin >> n;
+
+    vector<Process> l(n);
+    for (int i = 0; i < n; i++) {
+        cout << "\nEnter Arrival and Burst time for process " << i + 1 << " ";
+        cin >> l[i].arrival >> l[i].burst;
+        l[i].pid = i + 1;
+    }
+    FCFS(l, n);
+
+    return 0;
+}
+
+
+main():
+
+Reads number of processes n.
+
+Creates vector l of size n.
+
+For each process reads arrival and burst and sets pid.
+
+Calls FCFS(l, n) to run the scheduling simulation and print results.
+
+Returns 0.
+
+Important notes, assumptions & possible improvements (mention in viva)
+
+Pass-by-value: FCFS(vector<Process> p, int n) takes p by value (a copy). This isolates FCFS from modifying the caller's data but has a copy cost. You can accept const vector<Process>& and copy inside if modification needed.
+
+Tie-breaking: When two processes have the same arrival time, behavior depends on sort (not stable). For deterministic tie breaking, sort by (arrival, pid).
+
+Unused field: remaining is declared but unused in FCFS. That's fine — it's useful for preemptive algorithms.
+
+Input validation: There is no validation for n <= 0, negative arrival or burst times. In viva say you'd validate inputs (e.g., require n > 0, burst >= 0).
+
+Zero burst time: If burst == 0, completion = arrival, TAT = 0, WT = 0 — valid but maybe unusual.
+
+Complexity: Sorting is O(n log n); loop is O(n). Overall O(n log n).
+
+Floating averages: Using double for averages gives fractional results; good.
+
+Output labels: TWT header is a small typo — should be WT. Mention you would correct that.
+
+Large inputs: For large n use reserve/streams; but for scheduling labs n small.
+
+Likely viva / cross questions (with short model answers)
+Basic understanding
+
+Q: What does FCFS mean and how does it work?
+A: First-Come-First-Serve: processes are scheduled in order of arrival; each runs to completion before the next starts.
+
+Q: What are CT, TAT and WT?
+A: Completion Time (CT) is when process finishes; Turnaround Time (TAT) = CT − AT; Waiting Time (WT) = TAT − BT.
+
+Q: Why sort by arrival time?
+A: To process processes in chronological arrival order as required by FCFS.
+
+Code specifics
+
+Q: Why did you pass the vector by value to FCFS?
+A: Passing by value keeps main's original vector unchanged — safe for demonstration. It copies data though; pass by reference if you want to modify original.
+
+Q: What happens if two processes have the same arrival time?
+A: Current sort only compares arrival — std::sort is not stable so tie order is implementation-dependent. To be deterministic, sort by (arrival, pid).
+
+Q: Why if (current_time < p[i].arrival) current_time = p[i].arrival;?
+A: To model idle CPU: if next process hasn't arrived yet, CPU waits until its arrival.
+
+Q: Are negative arrival or burst times handled?
+A: No input validation is present — negative values would produce incorrect results; you'd validate inputs in production.
+
+Q: Complexity of this program?
+A: O(n log n) because of sort. The scheduling loop is O(n).
+
+Edge cases & correctness
+
+Q: What if burst == 0?
+A: CT = AT, TAT = 0, WT = 0. The process consumes no CPU time.
+
+Q: How to adapt for multiple CPUs?
+A: FCFS on multiple CPUs needs a different model (e.g., maintain multiple CPU idle times, assign next arrived process to the first available CPU).
+
+Q: How to show Gantt chart?
+A: While computing, record (start_time, pid, end_time) for each scheduled run and print intervals to visualize the Gantt chart.
+
+Q: Why is remaining present?
+A: It's for preemptive algorithms (like SJF preemptive or Round Robin) where remaining time is tracked; here it is unused.
+
+Improvements and alternatives
+
+Q: How to make tie breaks deterministic?
+A: Change sort comparator to if (a.arrival != b.arrival) return a.arrival < b.arrival; else return a.pid < b.pid;.
+
+Q: How to compute CPU utilization?
+A: Compute total busy time (sum of bursts) divided by total time interval (from first arrival to last completion). util = total_burst / (last_CT - first_AT).
+
+Q: How to extend to other scheduling algorithms?
+A: Add functions for SJF (preemptive/non-preemptive), Priority, Round-Robin using remaining and appropriate data structures (min-heap, queue).
+
+Q: Can you avoid sorting?
+A: If input is guaranteed arrival-sorted, you can skip sort. Otherwise sorting is necessary for correctness.
+
+Quick one-liners to memorize
+
+FCFS: non-preemptive, simple, can cause convoy effect.
+
+TAT = CT − AT; WT = TAT − BT.
+
+Sort by AT; for ties use PID for determinism.
+
+Complexity O(n log n).
+
+
+
+*/

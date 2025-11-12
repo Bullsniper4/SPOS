@@ -1,0 +1,267 @@
+// g++ -std=c++17 -o filename filename.cpp -pthread
+// ./filename
+
+#include <iostream>
+#include <shared_mutex>
+#include <thread>
+#include <chrono>
+#include <mutex> // Required for unique_lock and shared_lock
+
+using namespace std;
+
+shared_mutex rw_mutex; // allows multiple readers, single writer
+int data_value = 0;
+
+void reader()
+{
+    for (int i = 0; i < 3; i++)
+    {
+        shared_lock<shared_mutex> lock(rw_mutex); // shared access (multiple readers)
+        cout << "Reader reads data: " << data_value << endl;
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+void writer()
+{
+    for (int i = 0; i < 3; i++)
+    {
+        unique_lock<shared_mutex> lock(rw_mutex); // exclusive access for writer
+        data_value += 10;
+        cout << "Writer updates data to: " << data_value << endl;
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+int main()
+{
+    thread read_thread(reader);
+    thread write_thread(writer);
+
+    read_thread.join();
+    write_thread.join();
+
+    cout << "Done" << endl;
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
+//explaination
+
+/*
+Line-by-line explanation
+#include <iostream>
+#include <shared_mutex>
+#include <thread>
+#include <chrono>
+#include <mutex> // Required for unique_lock and shared_lock
+
+using namespace std;
+
+
+Includes:
+
+<iostream> for console I/O.
+
+<shared_mutex> for std::shared_mutex (C++17).
+
+<thread> for threads.
+
+<chrono> for sleeping.
+
+<mutex> for unique_lock and shared_lock types (some compilers may provide these in <shared_mutex> too).
+
+using namespace std; to avoid std:: prefixes.
+
+shared_mutex rw_mutex; // allows multiple readers, single writer
+int data_value = 0;
+
+
+rw_mutex is a std::shared_mutex used to implement reader–writer locking:
+
+many readers can hold a shared lock concurrently,
+
+only one writer can hold an exclusive lock and it excludes readers.
+
+data_value is the shared resource being read and written.
+
+void reader()
+{
+    for (int i = 0; i < 3; i++)
+    {
+        shared_lock<shared_mutex> lock(rw_mutex); // shared access (multiple readers)
+        cout << "Reader reads data: " << data_value << endl;
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+
+reader() runs a short loop (3 iterations).
+
+shared_lock<shared_mutex> lock(rw_mutex); acquires a shared lock:
+
+many reader threads may hold such locks at the same time.
+
+while any reader holds a shared lock, a writer trying to get an exclusive lock will block.
+
+Inside the lock we print data_value. Reading while holding a shared lock prevents concurrent writers modifying data_value mid-read.
+
+Sleep simulates work and increases chance of interleaving with writers.
+
+void writer()
+{
+    for (int i = 0; i < 3; i++)
+    {
+        unique_lock<shared_mutex> lock(rw_mutex); // exclusive access for writer
+        data_value += 10;
+        cout << "Writer updates data to: " << data_value << endl;
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+
+writer() also loops 3 times.
+
+unique_lock<shared_mutex> lock(rw_mutex); acquires an exclusive lock:
+
+blocks until there are no readers or other writers.
+
+while writer holds it, no readers can proceed.
+
+The writer modifies data_value and prints the new value, then sleeps.
+
+int main()
+{
+    thread read_thread(reader);
+    thread write_thread(writer);
+
+    read_thread.join();
+    write_thread.join();
+
+    cout << "Done" << endl;
+    return 0;
+}
+
+
+main() launches one reader thread and one writer thread, waits for both to finish, prints Done and exits.
+
+Important behaviours & assumptions to state in viva
+
+C++ version requirement: std::shared_mutex and shared_lock require C++17 (-std=c++17 or later). Some compilers had shared_timed_mutex in earlier standards.
+
+Reader concurrency: Multiple readers can run simultaneously — they all take shared locks and read data_value concurrently.
+
+Writer exclusivity: Writers acquire an exclusive lock; while held no readers or other writers can enter.
+
+Scheduling & interleaving: Actual output order depends on thread scheduling — readers may read old or updated values depending on timing.
+
+Starvation: This simple approach can starve writers if readers keep arriving (readers-preference). Conversely, depending on implementation and scheduling the system may favor writers in some runtimes. std::shared_mutex does not guarantee fairness.
+
+Exception safety: shared_lock and unique_lock are RAII — locks are released automatically if exceptions occur in the critical section.
+
+Data consistency: Holding the appropriate lock ensures no data race on data_value. Without locks, reading/writing would be undefined behaviour.
+
+Single reader & writer only: This program launches only one reader and one writer. With multiple threads, semantics remain the same; shared_lock allows many readers concurrently.
+
+Header redundancy: Including both <shared_mutex> and <mutex> is OK; some code needs <mutex> for unique_lock/shared_lock types. On many implementations <shared_mutex> already provides them.
+
+Possible improvements / notes you could mention
+
+Use std::shared_timed_mutex or std::shared_mutex (C++17) depending on portability.
+
+If writer starvation is a concern, use a reader–writer lock with writer-preference (or queueing) or use a std::mutex + explicit counters to give writers priority.
+
+For many readers & occasional writers, shared_mutex is appropriate; for heavy writes a plain mutex may be simpler.
+
+If the critical section is tiny, prefer shared_lock for readers and unique_lock for writers as shown.
+
+If you need try-lock semantics, try_lock_shared() / try_lock() exist.
+
+Consider atomic<int> if operations can be performed atomically and you don't need broader critical-section semantics — but atomics do not replace complex invariants.
+
+For multiple writers or more complex invariants, consider protecting all related state under the same lock.
+
+Viva / cross questions (with short model answers)
+Basic & conceptual
+
+Q: What is std::shared_mutex?
+A: A synchronization primitive that allows multiple concurrent shared (read) locks and exclusive unique (write) locks so many readers but only one writer.
+
+Q: Why use shared_lock for readers and unique_lock for writers?
+A: shared_lock acquires a shared lock allowing concurrent readers; unique_lock acquires exclusive access preventing other readers/writers during write.
+
+Q: Which C++ standard introduced shared_mutex?
+A: std::shared_mutex is standardized in C++17. (Some platforms had shared_timed_mutex earlier.)
+
+Q: What happens if a writer tries to lock while readers are active?
+A: The writer blocks until all shared locks (readers) are released.
+
+Q: Can multiple writers hold unique_lock at the same time?
+A: No — unique_lock is exclusive; only one writer may hold it at once.
+
+Correctness & safety
+
+Q: Is data_value protected from data races?
+A: Yes — accesses happen only while holding either a shared_lock (reader) or unique_lock (writer), so there is no concurrent unsynchronized access.
+
+Q: Could readers see partially updated data?
+A: No — the writer holds exclusive lock during update; readers only read when they hold shared locks which cannot coexist with a writer's unique lock.
+
+Q: Is there a risk of starvation?
+A: Yes — readers can starve writers if continuous readers keep obtaining shared locks. std::shared_mutex does not guarantee fairness.
+
+Q: How to avoid writer starvation?
+A: Implement writer-preference: e.g., track waiting writers and block new readers when writers are waiting, or use a fair queueing lock.
+
+Q: Is using atomic<int> sufficient here?
+A: Only for simple atomic increments/reads without other invariants. If you need to modify multiple related variables together, a mutex is required.
+
+Implementation & details
+
+Q: Why use shared_lock instead of lock_guard?
+A: lock_guard only supports exclusive locking; shared_lock is designed for acquiring and releasing shared locks.
+
+Q: Can you use std::mutex instead?
+A: Yes — std::mutex gives exclusive access for both readers and writers, but it disallows concurrent readers — potentially worse performance when reads dominate.
+
+Q: How would you implement try-lock for readers/writers?
+A: Use try_lock_shared() / try_lock() on shared_mutex — they attempt to acquire and return immediately with success/failure.
+
+Q: What must you compile with to use this code?
+A: A C++17 (or later) compiler flag, e.g. g++ -std=c++17 file.cpp -pthread.
+
+Q: What about exception safety?
+A: shared_lock and unique_lock are RAII — they release the lock automatically if an exception is thrown.
+
+Edge / tricky questions
+
+Q: If there are many writers and occasional readers, is shared_mutex still beneficial?
+A: Not really — if writes are frequent, the overhead of shared locks may not pay off; a simple mutex may be better.
+
+Q: How does shared_mutex guarantee memory ordering?
+A: Lock/unlock operations provide synchronization — acquiring a lock synchronizes with the release, ensuring memory visibility according to the C++ memory model.
+
+Q: What is the difference between shared_timed_mutex and shared_mutex?
+A: shared_timed_mutex supports timed lock attempts (try_lock_for, try_lock_until). shared_mutex is simpler and often faster if timed waits are unnecessary.
+
+Q: How would you make writers prioritized?
+A: Introduce a waiting-writers counter and block new readers when writers are waiting — readers see that writers are pending and wait.
+
+Q: If reader and writer held locks for long time, what problem arises?
+A: It reduces concurrency and throughput; long-held locks increase chance of contention and starvation.
+
+One-minute summary you can recite
+
+“This program demonstrates a reader–writer lock using std::shared_mutex. Readers use shared_lock so multiple readers can read concurrently; writer uses unique_lock for exclusive modification. It requires C++17. The approach is efficient for many readers and few writers but may starve writers unless you implement fairness.”
+
+
+
+*/

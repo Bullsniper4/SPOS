@@ -1,0 +1,480 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <algorithm>
+#include <cmath> // For std::max
+
+using namespace std;
+
+// Structure to hold process details
+struct Process {
+    int pid, at, bt, ct, tat, wt;
+    int remaining; // internal use only
+};
+
+// Function to display the results
+void display(const vector<Process> &p) {
+    cout << "\nPID\tAT\tBT\tCT\tTAT\tWT\n";
+    for (const auto &x : p)
+        cout << "P" << x.pid << "\t" << x.at << "\t" << x.bt << "\t"
+             << x.ct << "\t" << x.tat << "\t" << x.wt << "\n";
+}
+
+// Function to calculate and display averages
+void average(const vector<Process> &p) {
+    float avg_tat = 0, avg_wt = 0;
+    for (const auto &x : p) {
+        avg_tat += x.tat;
+        avg_wt += x.wt;
+    }
+    cout << "Average Turnaround Time: " << avg_tat / p.size() << endl;
+    cout << "Average Waiting Time: " << avg_wt / p.size() << endl;
+}
+
+// Round Robin Scheduling Algorithm
+void RoundRobin(vector<Process> &p, int quantum) {
+    cout << "\n====== Round Robin (Preemptive) ======\n";
+    int n = p.size();
+    
+    // Sort processes by Arrival Time (AT)
+    sort(p.begin(), p.end(), [](const Process &a, const Process &b) {
+        return a.at < b.at; 
+    });
+
+    queue<int> q; // Ready queue, holds indices of processes in p
+    int time = 0;
+    int completed = 0;
+    vector<bool> inQ(n, false);
+    int last_arrival_check = 1; // Start checking from the second process (index 1)
+
+    // Initialize remaining burst time
+    for (auto &x : p)
+        x.remaining = x.bt;
+
+    // Start with the first arrived process
+    time = p[0].at;
+    q.push(0);
+    inQ[0] = true;
+
+    while (completed < n) {
+        // If the queue is empty, advance time to the arrival of the next process
+        if (q.empty()) {
+            for (int i = 0; i < n; i++) {
+                if (p[i].remaining > 0) {
+                    time = max(time, p[i].at); // Jump time to the next arrival
+                    q.push(i);
+                    inQ[i] = true;
+                    // Update last_arrival_check to ensure we don't re-add this on the next check
+                    last_arrival_check = i + 1; 
+                    break;
+                }
+            }
+        }
+
+        int idx = q.front();
+        q.pop();
+        inQ[idx] = false;
+
+        int exec = min(quantum, p[idx].remaining);
+        p[idx].remaining -= exec;
+        time += exec;
+
+        // --- Step 1: Add newly arrived processes ---
+        // Processes are sorted by AT, so we only need to check from last_arrival_check
+        while (last_arrival_check < n && p[last_arrival_check].at <= time) {
+            if (p[last_arrival_check].remaining > 0 && !inQ[last_arrival_check]) {
+                q.push(last_arrival_check);
+                inQ[last_arrival_check] = true;
+            }
+            last_arrival_check++;
+        }
+        
+        // --- Step 2: Handle completion or preemption ---
+        if (p[idx].remaining == 0) {
+            // Process completed
+            p[idx].ct = time;
+            p[idx].tat = p[idx].ct - p[idx].at;
+            p[idx].wt = p[idx].tat - p[idx].bt;
+            completed++;
+        } else {
+            // Process preempted, add back to the end of the queue
+            q.push(idx);
+            inQ[idx] = true;
+        }
+    }
+
+    display(p);
+    average(p);
+}
+
+int main() {
+    // Standard I/O for input
+    int n, q;
+    cout << "Enter number of processes: ";
+    if (!(cin >> n) || n <= 0) {
+        cerr << "Invalid number of processes.\n";
+        return 1;
+    }
+
+    vector<Process> p(n);
+    for (int i = 0; i < n; i++) {
+        p[i].pid = i + 1;
+        cout << "Enter AT and BT for P" << i + 1 << ": ";
+        if (!(cin >> p[i].at >> p[i].bt) || p[i].at < 0 || p[i].bt <= 0) {
+            cerr << "Invalid AT or BT for P" << i + 1 << ".\n";
+            return 1;
+        }
+    }
+
+    cout << "Enter Time Quantum: ";
+    if (!(cin >> q) || q <= 0) {
+        cerr << "Invalid time quantum.\n";
+        return 1;
+    }
+
+    RoundRobin(p, q);
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+//explaination
+
+/*
+Line-by-line explanation (Round-Robin program)
+
+Nice — below is a focused, exam-ready walkthrough of your Round Robin scheduler. I explain each block/line (what it does and why), call out assumptions and edge cases you should mention in viva, and finish with a compact set of likely viva / cross questions and short answers.
+
+Top headers, types and Process struct
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <algorithm>
+#include <cmath> // For std::max
+
+using namespace std;
+
+
+Includes I/O, containers, algorithms and std::max. (Minor note: std::max is also in <algorithm> so <cmath> isn't necessary.)
+
+using namespace std; for brevity.
+
+struct Process {
+    int pid, at, bt, ct, tat, wt;
+    int remaining; // internal use only
+};
+
+
+Process stores: process id (pid), arrival time (at), burst time (bt), computed completion time (ct), turnaround (tat), waiting (wt), and remaining (mutable remaining burst for preemption).
+
+Display / average helpers
+void display(const vector<Process> &p) { ... }
+void average(const vector<Process> &p) { ... }
+
+
+display prints a table: PID, AT, BT, CT, TAT, WT.
+
+average computes and prints average TAT and WT using floats to allow decimals.
+
+RoundRobin function — header + sort
+void RoundRobin(vector<Process> &p, int quantum) {
+    cout << "\n====== Round Robin (Preemptive) ======\n";
+    int n = p.size();
+    
+    // Sort processes by Arrival Time (AT)
+    sort(p.begin(), p.end(), [](const Process &a, const Process &b) {
+        return a.at < b.at; 
+    });
+
+
+Function takes p by reference and mutates it (sorts and updates fields).
+
+Sorts by arrival time so we can enqueue arrivals incrementally (stable tie-break not specified).
+
+Ready queue, time and helpers
+    queue<int> q; // Ready queue, holds indices of processes in p
+    int time = 0;
+    int completed = 0;
+    vector<bool> inQ(n, false);
+    int last_arrival_check = 1; // Start checking from the second process (index 1)
+
+
+q stores indices into p for ready processes (FIFO).
+
+time is the CPU clock.
+
+completed counts finished processes.
+
+inQ[i] flags whether process i is currently in the queue (prevents duplicates).
+
+last_arrival_check tracks where to resume scanning p for newly arrived processes (optimization because p is sorted).
+
+Initialize remaining times and prime queue
+    for (auto &x : p)
+        x.remaining = x.bt;
+
+    // Start with the first arrived process
+    time = p[0].at;
+    q.push(0);
+    inQ[0] = true;
+
+
+Sets remaining = bt for all processes.
+
+Starts time at first arrival p[0].at (assumes n>0) and enqueues the first arriving process.
+
+Main loop
+    while (completed < n) {
+        if (q.empty()) {
+            for (int i = 0; i < n; i++) {
+                if (p[i].remaining > 0) {
+                    time = max(time, p[i].at); // Jump time to the next arrival
+                    q.push(i);
+                    inQ[i] = true;
+                    last_arrival_check = i + 1; 
+                    break;
+                }
+            }
+        }
+
+
+While not all completed:
+
+If ready queue empty, find next process with remaining > 0 and jump time to its arrival (handles idle CPU). Push it and update last_arrival_check to avoid re-scanning earlier processes next time.
+
+        int idx = q.front();
+        q.pop();
+        inQ[idx] = false;
+
+        int exec = min(quantum, p[idx].remaining);
+        p[idx].remaining -= exec;
+        time += exec;
+
+
+Dequeue idx, compute execution slice exec = min(quantum, remaining), decrement remaining and advance time.
+
+        while (last_arrival_check < n && p[last_arrival_check].at <= time) {
+            if (p[last_arrival_check].remaining > 0 && !inQ[last_arrival_check]) {
+                q.push(last_arrival_check);
+                inQ[last_arrival_check] = true;
+            }
+            last_arrival_check++;
+        }
+
+
+After advancing time, add all newly arrived processes (from last_arrival_check forward) that arrived at or before current time. Because p sorted by at, once a process does not satisfy at <= time, later ones also won't, so this is efficient.
+
+        if (p[idx].remaining == 0) {
+            p[idx].ct = time;
+            p[idx].tat = p[idx].ct - p[idx].at;
+            p[idx].wt = p[idx].tat - p[idx].bt;
+            completed++;
+        } else {
+            q.push(idx);
+            inQ[idx] = true;
+        }
+    }
+
+
+If process finished, set CT/TAT/WT and increment completed. Otherwise preempted — push it back to end of queue.
+
+Finish: display results
+    display(p);
+    average(p);
+}
+
+
+Print table and averages.
+
+main: input validation and calling RoundRobin
+int main() {
+    int n, q;
+    cout << "Enter number of processes: ";
+    if (!(cin >> n) || n <= 0) { ... }
+
+    vector<Process> p(n);
+    for (int i = 0; i < n; i++) {
+        p[i].pid = i + 1;
+        cout << "Enter AT and BT for P" << i + 1 << ": ";
+        if (!(cin >> p[i].at >> p[i].bt) || p[i].at < 0 || p[i].bt <= 0) { ... }
+    }
+
+    cout << "Enter Time Quantum: ";
+    if (!(cin >> q) || q <= 0) { ... }
+
+    RoundRobin(p, q);
+    return 0;
+}
+
+
+Validates n > 0, arrival time non-negative, burst > 0, and quantum > 0. Good defensive programming.
+
+Calls RoundRobin.
+
+Important assumptions, behaviors & edge cases (mention these in viva)
+
+Assumes n>0 and that after sort p[0] exists; your main validates that.
+
+Sorted by arrival time — tie-breaker unspecified (stable sort not enforced). If multiple processes have same at, their relative order depends on std::sort and could affect results. For determinism, sort by (at, pid).
+
+last_arrival_check optimization relies on p sorted by at and moves forward only — efficient O(n) scan overall.
+
+Empty queue handling jumps time to the next arrival; avoids busy waiting.
+
+inQ[] prevents duplicate enqueue of the same index.
+
+Floating average uses float to print decimal averages — good.
+
+Quantum extremes:
+
+If quantum ≥ max(bt) → RR reduces to FCFS (after arrival ordering).
+
+If quantum = 1 → many context switches (high overhead).
+
+Input validation prevents zero/negative bursts/quantum, which is correct.
+
+Gantt / logging: code doesn't print a Gantt sequence; could be added easily by recording (start, pid, exec) entries.
+
+Complexity: sorting O(n log n). Loop: each process enqueued/dequeued multiple times: overall O(total_executions) ≈ O(sum(bt)/quantum + n). Good for typical lab sizes.
+
+Precision: uses int for times; if times large consider long long.
+
+Suggested small improvements
+
+Use stable_sort or comparator (a.at != b.at ? a.at < b.at : a.pid < b.pid) for deterministic tie-breaking.
+
+Record a Gantt list (vector<tuple<int,int,int>>) for visual output.
+
+If you want faster arrival checks for many processes, keep an index pointer rather than scanning the full array in the idle case (you already do via last_arrival_check). Good.
+
+Consider using deque<int> if you need to push/pop both ends (not necessary here).
+
+Add optional print of response time per process (first time they get CPU).
+
+Viva / cross questions (grouped — memorize short answers)
+Basic RR concepts
+
+What is Round Robin scheduling?
+
+Time-slicing algorithm that gives each ready process a fixed time quantum in FIFO order; preemptive.
+
+What does the quantum control?
+
+The maximum continuous CPU time a process runs before being preempted and placed at the queue tail.
+
+When RR behaves like FCFS?
+
+When quantum is large (≥ max burst), processes run to completion in arrival order.
+
+Code-specific
+
+Why sort by arrival time?
+
+To enqueue processes in chronological order and efficiently find newly arrived processes.
+
+What is the purpose of inQ[]?
+
+Prevents the same process index from being enqueued multiple times.
+
+Why last_arrival_check and how does it help?
+
+Since p sorted by at, once you scan up to some index, you don’t need to recheck earlier entries; this makes adding new arrivals O(1) amortized.
+
+How does the code handle CPU idle time?
+
+If the ready queue is empty, it advances time to max(time, p[i].at) of the next process with remaining > 0 and enqueues it.
+
+What happens when a process finishes mid-quantum?
+
+The remaining becomes 0, CT/TAT/WT set and the process is not re-enqueued.
+
+Edge cases & validation
+
+What if quantum ≤ 0 or burst ≤ 0?
+
+Main checks and rejects invalid quantum and burst values.
+
+What about multiple processes arriving at same time?
+
+sort order determines which is first; to be deterministic add PID tie-breaker.
+
+Can starvation occur in RR?
+
+Not typically — RR is fair; each runnable process eventually gets CPU slices.
+
+Complexity & optimizations
+
+Time complexity of this implementation?
+
+Sorting O(n log n) + scheduling loop O(sum(bt)/quantum + n) for enqueue/dequeue operations.
+
+How to reduce context switch overhead?
+
+Choose a larger quantum (trade-off: response time increases).
+
+Would a min-heap help here?
+
+Not for RR; min-heap helps SJF/SRTF and priority scheduling.
+
+Correctness & outputs
+
+How are CT/TAT/WT computed?
+
+CT = finish time; TAT = CT − AT; WT = TAT − BT.
+
+Why use float in average()?
+
+To show fractional average times rather than integer truncation.
+
+How to display the Gantt chart?
+
+Record every (start_time, pid, duration) during each exec and print them.
+
+Practical / debugging
+
+Why use queue<int> of indices instead of storing Process objects?
+
+Storing indices avoids copying Process objects and lets you update p in-place.
+
+Why time = p[0].at; at start?
+
+To start simulation at the earliest arrival; assumes p not empty.
+
+If processes have widely spaced arrival times what happens?
+
+The queue may empty and CPU jumps time forward to next arrival; good.
+
+What data structure could show response time?
+
+Store first_response_time[pid] when a process first gets CPU; response = first_response − arrival.
+
+How to ensure deterministic outputs for same ATs?
+
+Use stable_sort or comparator with pid tiebreaker.
+
+Is this implementation thread-safe?
+
+No — this is single-threaded simulation (no concurrency primitives needed).
+
+How to validate correctness with sample inputs?
+
+Create small testcases by hand, compute Gantt diagram and metrics and compare program output.
+
+What is the best/worst quantum choice?
+
+Best depends on goals:
+
+Small quantum → better response time, more context switches.
+
+Large quantum → less overhead, worse interactivity.
+
+*/

@@ -1,0 +1,328 @@
+// g++ filename.cpp -o filename -pthread
+// ./filename
+
+
+//Producer Consumer Problem
+#include <iostream>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+#include <thread>
+#include <chrono>
+using namespace std;
+
+const int BUFFER_SIZE = 5; //max. size of the buffer
+queue<int> buffer; //shared buffer
+mutex mtx;//mutual exclusion
+condition_variable not_full, not_empty; //for sync
+
+void producer() {
+    int item = 0;
+    for (int i = 0; i < 10; i++) {
+        unique_lock<mutex> lock(mtx);
+
+        //wait if buffer is full
+        not_full.wait(lock, [] {return buffer.size() < BUFFER_SIZE;});
+
+        item++;
+        buffer.push(item);
+        cout << "Producer Produced: " << item << endl;
+
+        lock.unlock();
+        not_empty.notify_one(); //notify a waiting consumer
+
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+void consumer() {
+    for (int i = 0; i < 10; i++) {
+        unique_lock<mutex> lock(mtx);
+
+        //wait if buffer is empty
+        not_empty.wait(lock, [] {return buffer.size() > 0;});
+
+        int item = buffer.front();
+        buffer.pop();
+        cout << "Consumer consumed: " << item << endl;
+
+        lock.unlock();
+        not_full.notify_one(); //notify a waiting producer;
+
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+int main() {
+    thread prod(producer);
+    thread cons(consumer);
+
+    prod.join();
+    cons.join();
+
+    cout << "All items produced and consumed.";
+}
+
+
+
+
+
+
+
+
+
+
+
+//explaination
+
+/*
+Line-by-line explanation
+//Producer Consumer Problem
+#include <iostream>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+#include <thread>
+#include <chrono>
+using namespace std;
+
+
+Include headers:
+
+<iostream> for console I/O.
+
+<queue> for std::queue used as the buffer.
+
+<mutex> and <condition_variable> for synchronization primitives.
+
+<thread> for threads.
+
+<chrono> for timing/sleep.
+
+using namespace std; to avoid writing std:: everywhere.
+
+const int BUFFER_SIZE = 5; //max. size of the buffer
+queue<int> buffer; //shared buffer
+mutex mtx;//mutual exclusion
+condition_variable not_full, not_empty; //for sync
+
+
+BUFFER_SIZE — maximum allowed items in the buffer.
+
+buffer — shared FIFO queue between producer(s) and consumer(s).
+
+mtx — protects access to buffer (ensures mutual exclusion).
+
+not_full and not_empty — condition variables used to signal changes in buffer state:
+
+not_full used by producers to wait when buffer is full.
+
+not_empty used by consumers to wait when buffer is empty.
+
+producer()
+void producer() {
+    int item = 0;
+    for (int i = 0; i < 10; i++) {
+        unique_lock<mutex> lock(mtx);
+
+
+item starts at 0.
+
+Loop runs 10 times (produces 10 items).
+
+unique_lock<mutex> lock(mtx); locks mtx. unique_lock is required by condition_variable::wait (allows unlocking/relocking).
+
+        //wait if buffer is full
+        not_full.wait(lock, [] {return buffer.size() < BUFFER_SIZE;});
+
+
+If buffer is full (buffer.size() >= BUFFER_SIZE), this call blocks the thread until not_full is notified and the predicate returns true.
+
+The predicate form of wait handles spurious wakeups safely: it re-checks the lambda under the lock.
+
+        item++;
+        buffer.push(item);
+        cout << "Producer Produced: " << item << endl;
+
+
+Produce an item (increment item), push it into the shared buffer, and print a message.
+
+        lock.unlock();
+        not_empty.notify_one(); //notify a waiting consumer
+
+
+Explicitly unlock mtx before notifying not_empty.
+
+Notifying after unlocking is fine and can be slightly more efficient (the woken thread typically reacquires the lock).
+
+Notifying while holding the lock is also valid; both approaches are used in practice.
+
+notify_one() wakes one waiting consumer (if any) so it can consume the newly produced item.
+
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+
+Sleep for 500 ms to simulate production time / slow down the loop so output is understandable.
+
+consumer()
+void consumer() {
+    for (int i = 0; i < 10; i++) {
+        unique_lock<mutex> lock(mtx);
+
+
+Consumer also loops 10 times (consumes 10 items).
+
+Locks mtx with unique_lock.
+
+        //wait if buffer is empty
+        not_empty.wait(lock, [] {return buffer.size() > 0;});
+
+
+If buffer empty, block until not_empty is notified and the predicate (buffer.size() > 0) becomes true. Predicate ensures spurious wakes are harmless.
+
+        int item = buffer.front();
+        buffer.pop();
+        cout << "Consumer consumed: " << item << endl;
+
+
+Read the front item and pop it from the buffer, then print it.
+
+        lock.unlock();
+        not_full.notify_one(); //notify a waiting producer;
+
+
+Unlock mtx and notify one waiting producer that a slot became available (not_full).
+
+        this_thread::sleep_for(chrono::milliseconds(500));
+    }
+}
+
+
+Sleep for 500 ms to simulate consumption time.
+
+main()
+int main() {
+    thread prod(producer);
+    thread cons(consumer);
+
+    prod.join();
+    cons.join();
+
+    cout << "All items produced and consumed.";
+}
+
+
+Start two threads: one running producer, one running consumer.
+
+join() waits for both threads to finish their loops.
+
+Print final message and exit.
+
+Key points & subtle behaviors (mention in viva)
+
+Predicate wait: Using condition_variable::wait(lock, predicate) is safe against spurious wakeups and avoids manual while loops.
+
+Locking discipline: unique_lock is used because wait requires a lock that it can unlock/lock. lock_guard wouldn't work here.
+
+Unlock before notify: Code unlocks before notify_one(). This is allowed — notifying while unlocked may be slightly more efficient because the awakened thread doesn't contend for the lock immediately.
+
+Symmetry of produces/consumes: Both loops iterate 10 times. If counts differ, you risk blocking forever (producer could block on not_full if no consumer; consumer could block on not_empty if producer finished).
+
+Single producer/consumer: This code shows one producer and one consumer. The same logic works for multiple producers/consumers because buffer is protected by mtx and wait/notify_one handle wakeups. For many threads, notify_one wakes a single sleeper; notify_all might be used in some designs.
+
+Exception safety: unique_lock ensures the mutex is released if an exception is thrown while locked (RAII).
+
+Data races avoided: Accesses to buffer are only done while mtx is held, so no data races on buffer.
+
+Common viva / cross questions (with short model answers)
+
+I'll group them by topic: quick answers you can memorize.
+
+Basic concepts
+
+Q: What problem does this program solve?
+A: The Producer–Consumer synchronization problem — coordinating producers and consumers sharing a bounded buffer.
+
+Q: What is a condition_variable used for?
+A: To block threads until a condition is true; it allows waiting and notification without busy-waiting.
+
+Q: Why use unique_lock instead of lock_guard?
+A: unique_lock can be unlocked and re-locked and is required by condition_variable::wait. lock_guard has no such flexibility.
+
+Q: Why use a predicate with wait?
+A: To handle spurious wakeups — the predicate is evaluated after wakes, and wait returns only when predicate is true.
+
+Correctness & safety
+
+Q: How does this implementation prevent race conditions?
+A: mtx serializes all accesses to buffer and the predicates are checked under the lock, ensuring correctness.
+
+Q: What happens if you remove lock.unlock() before notify_one()?
+A: Notifying while the lock is held is valid: the waiting thread will be woken but will block on the lock until it’s released. Unlocking before notify may reduce contention.
+
+Q: Can not_empty.notify_one() miss waking a consumer?
+A: If no consumer is waiting, notify does nothing and the next consumer will find the predicate true and proceed. Using the predicate avoids missed signals.
+
+Q: What if multiple producers notify but only one consumer exists?
+A: Extra notifications do nothing. The consumer will wake and process one item per wait. No crash, but excess notifications are wasteful.
+
+Design / alternatives
+
+Q: Could this be implemented with semaphores?
+A: Yes — typical solution uses two semaphores empty and full plus a mutex. Your earlier code used that approach.
+
+Q: When should you use notify_one() vs notify_all()?
+A: Use notify_one() when a single waiter can proceed (more efficient). Use notify_all() when many waiters may need to re-evaluate their conditions (e.g., changing multiple resources).
+
+Q: How to support multiple producers and multiple consumers?
+A: This code already supports it logically; you can spawn multiple producer/consumer threads. The lock and condition variables handle synchronization. notify_all() may be used but notify_one() is often preferable to reduce contention.
+
+Q: How to avoid deadlock if producers produce indefinitely?
+A: Use bounded buffer with proper consumer threads consuming or use backpressure/stop conditions. Also ensure producers don't block forever by design (e.g., use non-blocking try_push with timeout).
+
+Edge cases & robustness
+
+Q: What if producer and consumer loops have different lengths?
+A: The shorter thread finishes; the other thread may block waiting for condition (leading to deadlock). You must design a termination protocol (e.g., a sentinel value or shared done flag + notify_all()).
+
+Q: Are there spurious wakeups?
+A: Yes — wait can return even if not notified. Using the predicate handles that.
+
+Q: Is buffer.size() safe to use in predicate?
+A: Yes — it’s evaluated while the mtx lock is held, so no race. But beware of converting between size_t and int in comparisons in some contexts.
+
+Q: Could exceptions leak the lock?
+A: No — unique_lock releases the lock in its destructor even on exceptions (RAII). But unlocking manually (like lock.unlock()) before scope end must be done carefully.
+
+Implementation detail / optimization
+
+Q: Is it better to notify before unlocking or after unlocking?
+A: Both are correct. Notifying while holding the lock can cause the awakened thread to block on the lock; notifying after unlocking can let the awakened thread proceed immediately. It's mostly a performance design choice.
+
+Q: Why is this_thread::sleep_for used?
+A: To simulate work/time taken to produce/consume and to make output easier to follow. In real systems, work would be actual computation or I/O.
+
+Q: How to stop consumers cleanly when producers are done?
+A: Use a sentinel item (e.g., -1), or use a shared done flag and call notify_all() so waiting consumers wake up, check done and exit appropriately.
+
+Q: How would you change this to use std::deque instead of std::queue?
+A: std::queue is a container adapter (typically uses deque internally). Use deque<int> buffer; directly if you need random access or push/pop both ends.
+
+Quick one-line answers to memorize
+
+condition_variable::wait(lock, predicate) = wait until predicate true (safe against spurious wakeups).
+
+unique_lock required by wait.
+
+notify_one() wakes a single waiting thread; notify_all() wakes all.
+
+Protect shared data with mutex and check condition under lock.
+
+
+
+
+
+
+*/

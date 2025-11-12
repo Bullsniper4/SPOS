@@ -1,0 +1,509 @@
+// Input :
+// intermediate.txt
+/*
+100	START	100
+100	(IS,04)	AREG,,	A
+101	(IS,01)	BREG,,	B
+102	(DL,01)	(C,2)
+103	(DL,02)	(C,5)
+108	(DL,01)	(C,1)
+109	END
+*/
+
+// symtab.txt
+/*
+A	102
+B	103
+C	108
+*/
+
+// pass2.cpp
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <map>
+#include <sstream>
+using namespace std;
+
+int main()
+{
+	ifstream fin1("intermediate.txt");
+	ifstream fin2("symtab.txt");
+	ofstream fout("machinecode.txt");
+
+	if (!fin1 || !fin2)
+	{
+		cout << "Error: intermediate.txt or symtab.txt not found!\n";
+		return 0;
+	}
+
+	// --- Step 1: Load Symbol Table ---
+	map<string, int> symtab;
+	string sym;
+	int addr;
+	while (fin2 >> sym >> addr)
+	{
+		symtab[sym] = addr;
+	}
+
+	// --- Step 2: Process Intermediate Code ---
+	string line;
+	while (getline(fin1, line))
+	{
+		if (line.empty())
+			continue;
+
+		string lc; // location counter
+		stringstream ss(line);
+		ss >> lc; // first token is LC
+
+		// Skip START and END lines (don’t write them in output)
+		if (line.find("START") != string::npos || line.find("END") != string::npos)
+			continue;
+
+		// --- Declarative statements (DL) ---
+		if (line.find("(DL,") != string::npos)
+		{
+			size_t pos = line.find("(C,");
+			if (pos != string::npos)
+			{
+				string val = line.substr(pos + 3);
+				if (!val.empty() && val.back() == ')')
+					val.pop_back();
+				fout << lc << "\t00 00 " << val << endl;
+			}
+			continue;
+		}
+
+		// --- Imperative statements (IS) ---
+		if (line.find("(IS,") != string::npos)
+		{
+			string opcodePart, reg, symb;
+			ss >> opcodePart >> reg >> symb;
+
+			// Extract opcode number from (IS,XX)
+			string opcodeNum = opcodePart.substr(4, 2);
+
+			// Register codes
+			string regcode;
+			if (reg.find("AREG") != string::npos)
+				regcode = "01";
+			else if (reg.find("BREG") != string::npos)
+				regcode = "02";
+			else if (reg.find("CREG") != string::npos)
+				regcode = "03";
+			else
+				regcode = "00";
+
+			// Get symbol address
+			int symaddr = 0;
+			if (symtab.find(symb) != symtab.end())
+				symaddr = symtab[symb];
+
+			fout << lc << "\t" << opcodeNum << " " << regcode << " " << symaddr << endl;
+		}
+	}
+
+	cout << "\nPASS 2 completed successfully.\n";
+	cout << "Check 'machinecode.txt' for final machine code.\n";
+
+	fin1.close();
+	fin2.close();
+	fout.close();
+	return 0;
+}
+// OUTPUT :
+
+// machinecode.txt
+/*
+100	04 01 102
+101	01 02 103
+102	00 00 2
+103	00 00 5
+108	00 00 1
+*/
+
+
+// viva
+
+/*
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <map>
+#include <sstream>
+using namespace std;
+Includes headers for console I/O, file I/O, string, associative container map, and stringstream (for parsing lines).
+
+using namespace std; avoids std:: prefixes.
+
+main() start & file opening
+cpp
+Copy code
+int main()
+{
+    ifstream fin1("intermediate.txt");
+    ifstream fin2("symtab.txt");
+    ofstream fout("machinecode.txt");
+
+    if (!fin1 || !fin2)
+    {
+        cout << "Error: intermediate.txt or symtab.txt not found!\n";
+        return 0;
+    }
+Opens three files:
+
+fin1 reads the intermediate file produced by Pass-1.
+
+fin2 reads the symbol table.
+
+fout will receive the final machine code.
+
+If either input file failed to open, prints an error and exits.
+
+Load symbol table into memory
+cpp
+Copy code
+    map<string, int> symtab;
+    string sym;
+    int addr;
+    while (fin2 >> sym >> addr)
+    {
+        symtab[sym] = addr;
+    }
+Declares an in-memory symtab mapping symbol name -> address.
+
+Reads pairs from symtab.txt (each line: A 102) and inserts into the map.
+
+After this loop, symtab["A"] == 102, etc. — used to resolve symbol operands into addresses.
+
+Process intermediate file line-by-line
+cpp
+Copy code
+    string line;
+    while (getline(fin1, line))
+    {
+        if (line.empty())
+            continue;
+
+        string lc; // location counter
+        stringstream ss(line);
+        ss >> lc; // first token is LC
+
+        // Skip START and END lines (don’t write them in output)
+        if (line.find("START") != string::npos || line.find("END") != string::npos)
+            continue;
+Reads whole lines from intermediate.txt.
+
+Skips blank lines.
+
+Uses stringstream ss(line) to parse tokens from the line.
+
+Reads the first token (location counter lc) from the stringstream.
+
+If the line contains START or END, skips it (these directives are not emitted into object code).
+
+Handle declarative statements (DL)
+cpp
+Copy code
+        if (line.find("(DL,") != string::npos)
+        {
+            size_t pos = line.find("(C,");
+            if (pos != string::npos)
+            {
+                string val = line.substr(pos + 3);
+                if (!val.empty() && val.back() == ')')
+                    val.pop_back();
+                fout << lc << "\t00 00 " << val << endl;
+            }
+            continue;
+        }
+Detects directive lines containing (DL,...) (DC or DS were encoded as DL in intermediate).
+
+Finds (C, and extracts the constant value substring after it.
+
+pos + 3 moves past "(C,".
+
+Removes the trailing ) if present.
+
+Writes a machine-code line in format: LC \t 00 00 <value>
+
+00 and 00 are placeholder opcode/register fields for declaratives.
+
+This handles DC (constant) and DS when represented as (C,n) — here DS was already expanded in Pass-1 so each reserved word is represented as separate DL lines (in your intermediate).
+
+Continues to next input line.
+
+Handle imperative statements (IS)
+cpp
+Copy code
+        if (line.find("(IS,") != string::npos)
+        {
+            string opcodePart, reg, symb;
+            ss >> opcodePart >> reg >> symb;
+
+            // Extract opcode number from (IS,XX)
+            string opcodeNum = opcodePart.substr(4, 2);
+If the line contains (IS,...) it is an instruction line.
+
+Reads three tokens from ss:
+
+opcodePart — expected to be like (IS,04) (one token).
+
+reg — expected to be the register token (e.g., AREG, or AREG,, depending on intermediate).
+
+symb — expected to be the symbol token (e.g., A).
+
+Extracts the two-digit opcode by taking substring starting at index 4 of opcodePart and length 2: (IS,04) → "04".
+
+Assumes opcodePart exactly matches the format "(IS,XX)".
+
+Map register token to register code
+cpp
+Copy code
+            // Register codes
+            string regcode;
+            if (reg.find("AREG") != string::npos)
+                regcode = "01";
+            else if (reg.find("BREG") != string::npos)
+                regcode = "02";
+            else if (reg.find("CREG") != string::npos)
+                regcode = "03";
+            else
+                regcode = "00";
+Converts textual register tokens to register code strings:
+
+"AREG" → "01", "BREG" → "02", "CREG" → "03".
+
+If no known register found, uses "00".
+
+Note: it uses reg.find("AREG") != npos so it tolerates commas attached like AREG, or AREG,,.
+
+Resolve symbol to address & write machine code
+cpp
+Copy code
+            // Get symbol address
+            int symaddr = 0;
+            if (symtab.find(symb) != symtab.end())
+                symaddr = symtab[symb];
+
+            fout << lc << "\t" << opcodeNum << " " << regcode << " " << symaddr << endl;
+        }
+    }
+Defaults symaddr to 0. If symb exists in symtab, sets symaddr to its resolved address.
+
+Writes final machine code line: LC \t <opcodeNum> <regcode> <symaddr>
+
+Example: 100 04 01 102
+
+End of instruction handling.
+
+Finish up
+cpp
+Copy code
+    cout << "\nPASS 2 completed successfully.\n";
+    cout << "Check 'machinecode.txt' for final machine code.\n";
+
+    fin1.close();
+    fin2.close();
+    fout.close();
+    return 0;
+}
+Prints success messages, closes files, returns 0.
+
+How your provided input maps to the output (quick)
+Intermediate had instruction lines at LC 100 and 101 with (IS,04) and (IS,01) and symbol operands A and B.
+
+Symbol table maps A->102, B->103, C->108.
+
+Pass-2 resolves opcodes + regcodes + symbol addresses and emits machinecode lines:
+
+css
+Copy code
+100  04 01 102
+101  01 02 103
+102  00 00 2   <- DC 2 at address 102
+103  00 00 5   <- DS produced entries for B (size 5) -> intermediate had C,5 at 103 (so outputs 5)
+108  00 00 1   <- DC 1 at 108
+Important assumptions, fragilities & small gotchas (memorise for viva)
+Parsing format assumptions:
+
+The code assumes intermediate lines follow a strict token layout and that (IS,XX) is one token. opcodePart.substr(4,2) depends on exact formatting "(IS,XX)".
+
+Token punctuation:
+
+ss >> reg >> symb will include punctuation if present (e.g., AREG, or AREG,,). The reg.find("AREG") tolerates that, but symb may contain trailing commas or stray characters — the code does not strip them.
+
+Missing symbol handling:
+
+If a symbol used in intermediate is not found in symtab, symaddr stays 0. A better approach is to report an "undefined symbol" error rather than silently using 0.
+
+DL handling simplification:
+
+The code looks for (C,...) and writes 00 00 <value>. This is OK for DC (constant). For DS, Pass-1 must have produced explicit (C,n) entries or multiple DL entries — otherwise DS needs different handling.
+
+START/END skipping:
+
+PASS-2 ignores START/END lines and does not emit them — correct for object code.
+
+No validation for opcode format or missing operands:
+
+If opcodePart is malformed or operands missing, substr(4,2) or ss >> may produce wrong values or an empty opcodePart.
+
+Formatting of output:
+
+Machine code uses text format opcode reg addr. Real assemblers may require fixed-width fields or binary output; this program writes a human-readable text machine code file.
+
+Short suggestions / quick improvements you can mention
+Trim punctuation from reg and symb tokens (remove commas) after reading them.
+
+Validate opcodePart format before substr (e.g., check length and that it starts with "(IS,").
+
+If a symbol isn't found in symtab, report an error (or use placeholder and record unresolved refs).
+
+Use unordered_map for symtab if speed matters (though map is fine for small files).
+
+Consider supporting instructions with no symbol operand (e.g., STOP) and variable operand counts.
+
+ // questions
+
+1️⃣ Q: What is the main purpose of Pass-2 in a two-pass assembler?
+A: Pass-2 generates the actual machine code by replacing symbolic addresses and mnemonics in the intermediate code with their real numeric opcodes and addresses using the symbol table created in Pass-1.
+
+2️⃣ Q: What are the inputs and outputs of Pass-2?
+A:
+
+Inputs: Intermediate code (from Pass-1) and Symbol Table.
+
+Output: Final Machine Code (object code or machinecode.txt).
+
+3️⃣ Q: Why do we need two passes instead of one?
+A: Because in Pass-1 we may encounter forward references (symbols used before they are defined). So we first scan to collect symbol addresses (Pass-1), then use them in Pass-2 to produce final code.
+
+4️⃣ Q: What are “imperative” and “declarative” statements?
+A:
+
+Imperative Statements (IS): Actual instructions executed by the CPU (e.g. MOVER, ADD).
+
+Declarative Statements (DL): Directives for memory definition or allocation (e.g. DC, DS).
+
+5️⃣ Q: What is the role of the Symbol Table in Pass-2?
+A: Pass-2 looks up each symbol operand in the Symbol Table to get its memory address, which is inserted into the final machine code.
+
+🧩 Program-specific / Code-based Questions
+
+6️⃣ Q: What does (IS,04) mean in the intermediate file?
+A: It represents an Imperative Statement with opcode 04, which (from MOT) corresponds to MOVER.
+
+7️⃣ Q: What does the code line string opcodeNum = opcodePart.substr(4,2); do?
+A: It extracts the numeric opcode (two digits) from a string like (IS,04) → 04.
+
+8️⃣ Q: How does your program find the register code?
+A: It checks whether the operand contains AREG, BREG, or CREG, and assigns register codes 01, 02, and 03 respectively.
+
+9️⃣ Q: What happens if the symbol is not found in the symbol table?
+A: The program sets its address to 0.
+(Better answer if you want bonus points: “Ideally, the assembler should report an error: ‘Undefined symbol’.”)
+
+🔟 Q: What does (DL,01) and (DL,02) mean?
+A: They are Declarative type codes —
+
+(DL,01) → Define Constant (DC)
+
+(DL,02) → Define Storage (DS)
+
+11️⃣ Q: In your output, why are DC/DS lines shown as 00 00 <value>?
+A: Because declarative statements don’t generate real opcodes or registers. They just allocate memory, so we fill those fields with 00 and write the constant value.
+
+12️⃣ Q: Why are START and END not written in the machine code file?
+A: They are assembler directives, not executable instructions. They control assembly but don’t produce object code.
+
+13️⃣ Q: How is the final machine instruction format represented?
+A:
+[LC] [Opcode] [Register Code] [Memory Address / Constant]
+Example: 100 04 01 102 means instruction at address 100, opcode 04 (MOVER), register AREG (01), operand at address 102 (symbol A).
+
+14️⃣ Q: What data structures are used in your Pass-2?
+A:
+
+map<string, int> → symbol table (for fast lookup).
+
+stringstream → to parse each line from intermediate code.
+
+15️⃣ Q: What happens to a line with (DL,02) (DS)?
+A: Pass-1 already increased the LC for DS. Pass-2 only writes placeholder machine code (00 00 value) for any constants or reserved memory lines.
+
+16️⃣ Q: What is the purpose of getline() and stringstream here?
+A: getline() reads the entire line from intermediate file. stringstream splits it into tokens (lc, (IS,04), AREG, A, etc.) for easy parsing.
+
+17️⃣ Q: Why is a map used instead of an array for symbol table?
+A: Because map allows direct lookup by key (symbol name) rather than by index — faster and cleaner for variable-length symbol names.
+
+18️⃣ Q: What if the line in intermediate file has commas (like AREG,,A)?
+A: The code uses .find("AREG") instead of exact match, so it still detects it correctly even with commas.
+(Optional improvement to mention: “I can improve it by stripping commas from tokens.”)
+
+🧠 Conceptual / Deep Viva Questions
+
+19️⃣ Q: What are forward references, and how are they resolved?
+A: Forward references are symbols used before their definition.
+
+Pass-1 notes their names in the symbol table with temporary addresses (or placeholders).
+
+Pass-2 later fills the correct addresses from the complete symbol table.
+
+20️⃣ Q: What errors should Pass-2 detect?
+A:
+
+Undefined symbols.
+
+Wrong or missing operands.
+
+Invalid opcodes in intermediate file.
+
+Invalid register names.
+
+21️⃣ Q: Why do we need an intermediate file at all?
+A: It simplifies Pass-2. Instead of re-parsing the original assembly source, Pass-1 produces a simplified representation with symbolic names and opcode classes. Pass-2 just reads that and substitutes final addresses.
+
+22️⃣ Q: What’s the difference between assembler and compiler?
+A:
+
+Assembler converts assembly language → machine code.
+
+Compiler converts high-level language → assembly or machine code.
+Assemblers have one-to-one mapping with CPU instructions; compilers perform optimization and translation at a higher level.
+
+23️⃣ Q: What’s the final output format of your machine code?
+A: A text file machinecode.txt with each line showing:
+<LC> <Opcode> <Register Code> <Symbol Address / Constant>
+
+24️⃣ Q: If MOVER AREG, A is at LC=100, A=102, what will be the output line?
+A:
+100 04 01 102
+→ opcode 04 (MOVER), reg 01 (AREG), symbol address 102 (A).
+
+25️⃣ Q: What changes would you make if new registers like DREG were added?
+A: Add another else if in the register code section:
+
+else if (reg.find("DREG") != string::npos)
+    regcode = "04";
+
+
+26️⃣ Q: What is the role of the location counter (LC) in Pass-2?
+A: It ensures that each generated machine instruction or data word is placed at the correct memory address (same LC as recorded in Pass-1).
+
+27️⃣ Q: How does Pass-2 handle literals (='5')?
+A: This code doesn’t handle literals. In a complete assembler, Pass-1 creates a literal table, and Pass-2 replaces literal references with their assigned addresses.
+
+28️⃣ Q: What would happen if your intermediate file is not properly formatted?
+A: The substr(4,2) and token parsing might fail, producing wrong opcodes or crashing. A real assembler must include validation and error messages.
+
+
+
+
+
+
+*/

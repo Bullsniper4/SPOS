@@ -1,0 +1,734 @@
+#include <iostream>
+#include <algorithm>
+#include <vector>
+#include <queue>
+using namespace std;
+
+struct Process
+{
+    int pid;
+    int at;  // Arrival Time
+    int bt;  // Burst Time
+    int pr;  // Priority
+    int ct;  // Completion Time
+    int tat; // Turnaround Time
+    int wt;  // Waiting Time
+    int rt;  // Remaining Time
+
+};
+
+// Function to display the result table
+void display(vector<Process> &p)
+{
+    cout << "\nPID\tAT\tBT\tPR\tCT\tTAT\tWT\n";
+    for (auto &x : p)
+        cout << "P" << x.pid << "\t" << x.at << "\t" << x.bt << "\t" << x.pr
+             << "\t" << x.ct << "\t" << x.tat << "\t" << x.wt << "\n";
+}
+
+// Function to calculate averages
+void average(vector<Process> &p)
+{
+    float avg_tat = 0, avg_wt = 0;
+    for (auto &x : p)
+    {
+        avg_tat += x.tat;
+        avg_wt += x.wt;
+    }
+    cout << "\nAverage Turnaround Time: " << avg_tat / p.size();
+    cout << "\nAverage Waiting Time: " << avg_wt / p.size() << "\n";
+}
+
+/*---------------------------------------------
+    FCFS
+---------------------------------------------*/
+void FCFS(vector<Process> p)
+{
+    cout << "\n=== FCFS Scheduling ===\n";
+    sort(p.begin(), p.end(), [](Process a, Process b)
+         { return a.at < b.at; });
+
+    int time = 0;
+    for (auto &x : p)
+    {
+        if (time < x.at)
+            time = x.at;
+        time += x.bt;
+        x.ct = time;
+        x.tat = x.ct - x.at;
+        x.wt = x.tat - x.bt;
+    }
+
+    display(p);
+    average(p);
+}
+
+/*---------------------------------------------
+   SJF (Preemptive)
+---------------------------------------------*/
+void SJF_Preemptive(vector<Process> p)
+{
+    cout << "\n=== SJF (Preemptive) ===\n";
+    int n = p.size(), completed = 0, time = 0;
+    for (auto &x : p)
+        x.rt = x.bt;
+
+    while (completed != n)
+    {
+        int idx = -1, min_rt = 1e9;
+        for (int i = 0; i < n; i++)
+        {
+            if (p[i].at <= time && p[i].rt > 0 && p[i].rt < min_rt)
+            {
+                min_rt = p[i].rt;
+                idx = i;
+            }
+        }
+
+        if (idx == -1)
+        {
+            time++;
+            continue;
+        }
+
+        p[idx].rt--;
+        if (p[idx].rt == 0)
+        {
+            completed++;
+            p[idx].ct = time + 1;
+            p[idx].tat = p[idx].ct - p[idx].at;
+            p[idx].wt = p[idx].tat - p[idx].bt;
+        }
+        time++;
+    }
+
+    display(p);
+    average(p);
+}
+
+/*---------------------------------------------
+   Priority (Non-Preemptive)
+---------------------------------------------*/
+void Priority(vector<Process> p)
+{
+    cout << "\n=== Priority (Non-Preemptive) ===\n";
+    int n = p.size(), completed = 0, time = 0;
+    vector<bool> done(n, false);
+
+    while (completed != n)
+    {
+        int idx = -1, best = 1e9;
+        for (int i = 0; i < n; i++)
+        {
+            if (!done[i] && p[i].at <= time && p[i].pr < best)
+            {
+                best = p[i].pr;
+                idx = i;
+            }
+        }
+
+        if (idx == -1)
+        {
+            time++;
+            continue;
+        }
+
+        time += p[idx].bt;
+        p[idx].ct = time;
+        p[idx].tat = p[idx].ct - p[idx].at;
+        p[idx].wt = p[idx].tat - p[idx].bt;
+        done[idx] = true;
+        completed++;
+    }
+
+    display(p);
+    average(p);
+}
+
+/*---------------------------------------------
+    Round Robin
+---------------------------------------------*/
+void RoundRobin(vector<Process> &p, int quantum) {
+    cout << "\n====== Round Robin (Preemptive) ======\n";
+    int n = p.size();
+    
+    // Sort processes by Arrival Time (AT)
+    sort(p.begin(), p.end(), [](const Process &a, const Process &b) {
+        return a.at < b.at; 
+    });
+
+    queue<int> q; // Ready queue, holds indices of processes in p
+    int time = 0;
+    int completed = 0;
+    vector<bool> inQ(n, false);
+    int last_arrival_check = 1; // Start checking from the second process (index 1)
+
+    // Initialize remaining burst time
+    for (auto &x : p)
+        x.rt = x.bt;
+
+    // Start with the first arrived process
+    time = p[0].at;
+    q.push(0);
+    inQ[0] = true;
+
+    while (completed < n) {
+        // If the queue is empty, advance time to the arrival of the next process
+        if (q.empty()) {
+            for (int i = 0; i < n; i++) {
+                if (p[i].rt > 0) {
+                    time = max(time, p[i].at); // Jump time to the next arrival
+                    q.push(i);
+                    inQ[i] = true;
+                    // Update last_arrival_check to ensure we don't re-add this on the next check
+                    last_arrival_check = i + 1; 
+                    break;
+                }
+            }
+        }
+
+        int idx = q.front();
+        q.pop();
+        inQ[idx] = false;
+
+        int exec = min(quantum, p[idx].rt);
+        p[idx].rt -= exec;
+        time += exec;
+
+        // --- Step 1: Add newly arrived processes ---
+        // Processes are sorted by AT, so we only need to check from last_arrival_check
+        while (last_arrival_check < n && p[last_arrival_check].at <= time) {
+            if (p[last_arrival_check].rt > 0 && !inQ[last_arrival_check]) {
+                q.push(last_arrival_check);
+                inQ[last_arrival_check] = true;
+            }
+            last_arrival_check++;
+        }
+        
+        // --- Step 2: Handle completion or preemption ---
+        if (p[idx].rt == 0) {
+            // Process completed
+            p[idx].ct = time;
+            p[idx].tat = p[idx].ct - p[idx].at;
+            p[idx].wt = p[idx].tat - p[idx].bt;
+            completed++;
+        } else {
+            // Process preempted, add back to the end of the queue
+            q.push(idx);
+            inQ[idx] = true;
+        }
+    }
+
+    display(p);
+    average(p);
+}
+
+/*---------------------------------------------
+   Main Function
+---------------------------------------------*/
+int main()
+{
+    int n;
+    cout << "Enter number of processes: ";
+    cin >> n;
+
+    vector<Process> p(n);
+    for (int i = 0; i < n; i++)
+    {
+        p[i].pid = i + 1;
+        cout << "Enter AT BT PR for P" << i + 1 << ": ";
+        cin >> p[i].at >> p[i].bt >> p[i].pr;
+    }
+
+    FCFS(p);
+    SJF_Preemptive(p);
+    Priority(p);
+
+    int q;
+    cout << "\nEnter Time Quantum for Round Robin: ";
+    cin >> q;
+    RoundRobin(p, q);
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+//explaination
+
+/*
+Line-by-line explanation
+Headers, using and Process structure
+#include <iostream>
+#include <algorithm>
+#include <vector>
+#include <queue>
+using namespace std;
+
+
+Standard headers: I/O, algorithms (sort), vector, queue. using namespace std; for brevity.
+
+struct Process
+{
+    int pid;
+    int at;  // Arrival Time
+    int bt;  // Burst Time
+    int pr;  // Priority
+    int ct;  // Completion Time
+    int tat; // Turnaround Time
+    int wt;  // Waiting Time
+    int rt;  // Remaining Time
+};
+
+
+Process struct holds process id and scheduling fields:
+
+at, bt, pr — input: arrival, burst, priority.
+
+ct (completion), tat (turnaround = CT - AT), wt (waiting = TAT - BT).
+
+rt used for preemptive algorithms (remaining time).
+
+Utility: display results
+void display(vector<Process> &p)
+{
+    cout << "\nPID\tAT\tBT\tPR\tCT\tTAT\tWT\n";
+    for (auto &x : p)
+        cout << "P" << x.pid << "\t" << x.at << "\t" << x.bt << "\t" << x.pr
+             << "\t" << x.ct << "\t" << x.tat << "\t" << x.wt << "\n";
+}
+
+
+Prints a table of final scheduling metrics for every process in vector p.
+
+Note: display expects the vector to have ct, tat, wt values computed.
+
+Utility: averages
+void average(vector<Process> &p)
+{
+    float avg_tat = 0, avg_wt = 0;
+    for (auto &x : p)
+    {
+        avg_tat += x.tat;
+        avg_wt += x.wt;
+    }
+    cout << "\nAverage Turnaround Time: " << avg_tat / p.size();
+    cout << "\nAverage Waiting Time: " << avg_wt / p.size() << "\n";
+}
+
+
+Sums tat and wt and prints averages. Assumes p.size() > 0.
+
+FCFS (First Come First Serve)
+void FCFS(vector<Process> p)
+{
+    cout << "\n=== FCFS Scheduling ===\n";
+    sort(p.begin(), p.end(), [](Process a, Process b)
+         { return a.at < b.at; });
+
+
+FCFS accepts p by value (copy), so original p in main is unchanged.
+
+Sorts processes ascending by arrival time at. (No tie-breaker specified: sort is stable? std::sort is not stable; tie-breaker undefined — mention in viva.)
+
+    int time = 0;
+    for (auto &x : p)
+    {
+        if (time < x.at)
+            time = x.at;
+        time += x.bt;
+        x.ct = time;
+        x.tat = x.ct - x.at;
+        x.wt = x.tat - x.bt;
+    }
+
+    display(p);
+    average(p);
+}
+
+
+time is CPU clock. For each process in arrival order:
+
+If CPU idle until x.at, jump time to x.at.
+
+Execute x.bt (non-preemptive), set ct, compute tat and wt.
+
+Display and compute averages.
+
+Complexity: O(n log n) due to sort, O(n) traversal.
+
+Edge cases: zero burst (BT==0) results in CT = time (no time advance). Negative values undefined.
+
+SJF (Shortest Job First) — Preemptive (a.k.a. SRTF)
+void SJF_Preemptive(vector<Process> p)
+{
+    cout << "\n=== SJF (Preemptive) ===\n";
+    int n = p.size(), completed = 0, time = 0;
+    for (auto &x : p)
+        x.rt = x.bt;
+
+
+Copy of vector p. rt (remaining time) initialized to bt.
+
+    while (completed != n)
+    {
+        int idx = -1, min_rt = 1e9;
+        for (int i = 0; i < n; i++)
+        {
+            if (p[i].at <= time && p[i].rt > 0 && p[i].rt < min_rt)
+            {
+                min_rt = p[i].rt;
+                idx = i;
+            }
+        }
+
+        if (idx == -1)
+        {
+            time++;
+            continue;
+        }
+
+
+At each time unit, choose the ready process (at <= time) with smallest remaining time rt. If none ready (idx==-1), increment time (CPU idle).
+
+        p[idx].rt--;
+        if (p[idx].rt == 0)
+        {
+            completed++;
+            p[idx].ct = time + 1;
+            p[idx].tat = p[idx].ct - p[idx].at;
+            p[idx].wt = p[idx].tat - p[idx].bt;
+        }
+        time++;
+    }
+
+
+Execute selected process for 1 unit (rt--). If it completes now, set CT = time+1, update metrics, increment completed. Then advance time.
+
+Complexity: O(T * n) where T is total time needed (or O(n^2) in worst cases) because inner loop scans n each time unit. Can be optimized with a min-heap keyed by remaining time.
+
+Note: Tie-breaking: if two processes have same rt, chooses earliest index. Arrival ties and equal RT ties unspecified.
+
+Priority (Non-Preemptive)
+void Priority(vector<Process> p)
+{
+    cout << "\n=== Priority (Non-Preemptive) ===\n";
+    int n = p.size(), completed = 0, time = 0;
+    vector<bool> done(n, false);
+
+    while (completed != n)
+    {
+        int idx = -1, best = 1e9;
+        for (int i = 0; i < n; i++)
+        {
+            if (!done[i] && p[i].at <= time && p[i].pr < best)
+            {
+                best = p[i].pr;
+                idx = i;
+            }
+        }
+
+        if (idx == -1)
+        {
+            time++;
+            continue;
+        }
+
+        time += p[idx].bt;
+        p[idx].ct = time;
+        p[idx].tat = p[idx].ct - p[idx].at;
+        p[idx].wt = p[idx].tat - p[idx].bt;
+        done[idx] = true;
+        completed++;
+    }
+
+    display(p);
+    average(p);
+}
+
+
+Non-preemptive priority scheduling:
+
+At each time unit, pick ready process with smallest priority value (pr assumed lower value = higher priority).
+
+If none ready, time++.
+
+When picked, run to completion (time += bt), set CT/TAT/WT, mark done.
+
+done[] prevents reselecting finished processes.
+
+Complexity: O(n * T) or O(n^2). Can optimize by heap keyed by priority.
+
+Edge cases: tie in priorities — first found chosen (index order). Negative priorities? unspecified.
+
+Round Robin (Preemptive)
+void RoundRobin(vector<Process> &p, int quantum) {
+    cout << "\n====== Round Robin (Preemptive) ======\n";
+    int n = p.size();
+    
+    // Sort processes by Arrival Time (AT)
+    sort(p.begin(), p.end(), [](const Process &a, const Process &b) {
+        return a.at < b.at; 
+    });
+
+    queue<int> q; // Ready queue, holds indices of processes in p
+    int time = 0;
+    int completed = 0;
+    vector<bool> inQ(n, false);
+    int last_arrival_check = 1; // Start checking from the second process (index 1)
+
+
+Important: RoundRobin takes p by reference and mutates it (sorts by AT and updates rt/ct). In main it’s called last, so OK. If called earlier, it would change p for later functions.
+
+inQ tracks if a process index is currently in ready queue to avoid duplicates.
+
+last_arrival_check used to efficiently add newly arrived processes (since p sorted by AT).
+
+    for (auto &x : p)
+        x.rt = x.bt;
+
+    // Start with the first arrived process
+    time = p[0].at;
+    q.push(0);
+    inQ[0] = true;
+
+
+Initialize rt for each process.
+
+Start time at earliest arrival (first process AT) — assumes at least one process exists and p[0] is earliest.
+
+Put first process (index 0) into the ready queue.
+
+    while (completed < n) {
+        // If the queue is empty, advance time to the arrival of the next process
+        if (q.empty()) {
+            for (int i = 0; i < n; i++) {
+                if (p[i].rt > 0) {
+                    time = max(time, p[i].at); // Jump time to the next arrival
+                    q.push(i);
+                    inQ[i] = true;
+                    // Update last_arrival_check to ensure we don't re-add this on the next check
+                    last_arrival_check = i + 1; 
+                    break;
+                }
+            }
+        }
+
+        int idx = q.front();
+        q.pop();
+        inQ[idx] = false;
+
+        int exec = min(quantum, p[idx].rt);
+        p[idx].rt -= exec;
+        time += exec;
+
+
+If ready queue empty, find the next process with remaining time and push it; also advance current time to its arrival.
+
+Dequeue front idx, execute it for exec = min(quantum, rt), deduct from rt, advance time.
+
+        // --- Step 1: Add newly arrived processes ---
+        // Processes are sorted by AT, so we only need to check from last_arrival_check
+        while (last_arrival_check < n && p[last_arrival_check].at <= time) {
+            if (p[last_arrival_check].rt > 0 && !inQ[last_arrival_check]) {
+                q.push(last_arrival_check);
+                inQ[last_arrival_check] = true;
+            }
+            last_arrival_check++;
+        }
+        
+        // --- Step 2: Handle completion or preemption ---
+        if (p[idx].rt == 0) {
+            // Process completed
+            p[idx].ct = time;
+            p[idx].tat = p[idx].ct - p[idx].at;
+            p[idx].wt = p[idx].tat - p[idx].bt;
+            completed++;
+        } else {
+            // Process preempted, add back to the end of the queue
+            q.push(idx);
+            inQ[idx] = true;
+        }
+    }
+
+    display(p);
+    average(p);
+}
+
+
+After current time step, add any processes that arrived up to time (using last_arrival_check so we don't re-scan from start).
+
+If current process rt==0, mark completion and set metrics; else push it back into queue.
+
+Continue until completed==n.
+
+Complexity: Each process may be enqueued and dequeued many times — roughly O(total executions) but practically O(n + total_burst/quantum). Sorting adds O(n log n).
+
+Edge cases:
+
+If p is empty, p[0] access undefined — code assumes n>0.
+
+If quantum <= 0, undefined behavior; quantum should be positive.
+
+If arrival times not sorted before calling RoundRobin — function sorts them, but note it modifies p order.
+
+main() — input & invocation
+int main()
+{
+    int n;
+    cout << "Enter number of processes: ";
+    cin >> n;
+
+    vector<Process> p(n);
+    for (int i = 0; i < n; i++)
+    {
+        p[i].pid = i + 1;
+        cout << "Enter AT BT PR for P" << i + 1 << ": ";
+        cin >> p[i].at >> p[i].bt >> p[i].pr;
+    }
+
+    FCFS(p);
+    SJF_Preemptive(p);
+    Priority(p);
+
+    int q;
+    cout << "\nEnter Time Quantum for Round Robin: ";
+    cin >> q;
+    RoundRobin(p, q);
+
+    return 0;
+}
+
+
+Reads number of processes n.
+
+Fills vector p with AT, BT, PR for each process. pid set to i+1.
+
+Calls the four algorithms in this order:
+
+FCFS, SJF_Preemptive, Priority — all accept p by value so p in main stays original.
+
+RoundRobin called last accepts p by reference and modifies the vector (reorders by AT, updates RT/CT). That’s OK since no further scheduling is run afterwards.
+
+Important implementation notes & gotchas (mention in viva)
+
+Pass-by-value vs pass-by-reference
+
+FCFS, SJF_Preemptive, Priority take copies (safe, original data preserved).
+
+RoundRobin takes reference and sorts/changes p in place — this matters if RoundRobin were not last.
+
+Tie-breaking rules are not fully defined — e.g., same arrival time or same priority: the code picks earlier index. std::sort is not stable: identical at order may change. Mention tie-breakers in viva.
+
+SJF implementation runs in discrete time units and checks every time unit for the shortest remaining time — not optimized (O(n*T)).
+
+Priority algorithm assumes lower integer pr is higher priority — mention choice.
+
+Input validation missing: negative AT/BT/pr or quantum <=0 not checked.
+
+RoundRobin initial assumption: at least one process exists (uses p[0]); otherwise crash.
+
+Zero burst time (bt==0): handled but may produce CT==AT.
+
+Performance: SJF and Priority can be optimized with heaps (min-heap by RT or priority with arrival windows).
+
+Viva / cross questions (grouped & with short model answers)
+General scheduling questions
+
+Q: What are CT, TAT and WT?
+A: Completion Time (when process finishes), Turnaround Time = CT − AT, Waiting Time = TAT − BT.
+
+Q: Which algorithm minimizes average waiting time?
+A: Shortest-Job-First (SJF) preemptive (SRTF) gives optimal average waiting time among non-anticipative schedulers.
+
+Q: What is preemptive vs non-preemptive?
+A: Preemptive allows interrupting a running process to schedule another (e.g., SJF preemptive, RR). Non-preemptive runs a chosen process to completion.
+
+FCFS specific
+
+Q: What is FCFS complexity and behavior?
+A: Sort by arrival O(n log n), then O(n). FCFS is simple but can cause long average waiting time and convoy effect.
+
+Q: How are ties in arrival time handled in your FCFS?
+A: After sort, tie-breaking is unspecified (std::sort not stable). Typically we could tie-break by PID or burst time.
+
+SJF (Preemptive) specific
+
+Q: How does your SJF (preemptive) select process?
+A: At each time unit, choose the ready process with minimum remaining time rt. If none ready, time++.
+
+Q: Complexity & improvement?
+A: Current O(T * n). Use min-heap keyed by remaining time to get O(T log n) or manage events at arrival/completion times for better efficiency.
+
+Q: What happens on tie of remaining times?
+A: The first matching index is chosen — effectively tie-broken by index. You can refine tie-breakers (arrival time, PID).
+
+Priority (Non-preemptive)
+
+Q: Does your priority scheduler use higher number = higher priority?
+A: No — lower pr means higher priority in this implementation. Clarify in viva.
+
+Q: How would you convert this to preemptive priority?
+A: At each time unit, choose the ready process with highest priority; if a newly arrived process has higher priority than running one, preempt the running process (manage remaining time).
+
+Round Robin
+
+Q: How does Round Robin work?
+A: Processes are scheduled in FIFO order; each gets a time slice (quantum). If not finished, process is preempted and appended to ready queue tail.
+
+Q: Why sort by arrival time in RoundRobin?
+A: So we can enqueue processes as they arrive in correct order and use last_arrival_check to efficiently add newly arrived processes.
+
+Q: What if quantum is very large?
+A: RR behaves like FCFS: if quantum >= max(bt), processes run to completion in arrival order.
+
+Q: What if quantum is 1?
+A: Maximum context switches; fair but high overhead. Scheduling approximates round-robin at unit granularity.
+
+Q: Why last_arrival_check optimization?
+A: Since p sorted by AT, we only need to scan forward to add newly arrived processes up to current time, not re-scan all processes each time.
+
+Implementation & robustness
+
+Q: What if n==0 or invalid input?
+A: Code assumes n>0 and valid integers. Should add input validation and handle empty p gracefully.
+
+Q: Why some functions take vector by value and RoundRobin by reference?
+A: By value prevents altering the original p for subsequent algorithms. RoundRobin takes reference because it sorts and updates p in place; it's called last.
+
+Q: How to handle arrival times > 0 (idle CPU)?
+A: Code advances time to p[i].at when CPU idle (e.g., in FCFS and RoundRobin). SJF/Priority increment time when nothing ready.
+
+Q: How to detect starvation?
+A: In Priority non-preemptive low priority processes may wait indefinitely if high priority processes keep arriving. Solutions: aging (increase priority over time).
+
+Q: What improvements would you implement?
+A: Use heaps for efficiency, stable sorting with tie-breakers, argument checking, handle quantum validation, implement aging for Priority, and better event-driven SJF to jump to next event instead of per-time-unit loop.
+
+Complexity summary (quick)
+
+Q: Complexity of each algorithm?
+A: FCFS O(n log n) (sort) + O(n). SJF preemptive O(n * T) current, optimizable to O((n + events) log n). Priority non-preemptive O(n^2) naive, can use heaps. RR O(n log n) for sort + O(total_exec/quantum) queue ops.
+
+Short rehearsal lines for viva (1–2 sentences each)
+
+“FCFS: sort by arrival time, run each to completion; O(n log n).”
+
+“SJF (preemptive): choose ready process with smallest remaining time each time unit — optimal for average waiting time but needs efficient min-heap in practice.”
+
+“Priority (non-preemptive): select ready process with best priority and run to completion; beware starvation — mitigate with aging.”
+
+“Round Robin: fixed time quantum, use queue FIFO; quantum makes it fair but increases context switching.”
+
+*/

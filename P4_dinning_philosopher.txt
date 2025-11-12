@@ -1,0 +1,261 @@
+// g++ filename.cpp -o filename -pthread
+// ./filename
+
+#include <iostream>
+#include <mutex>
+#include <thread>
+#include <chrono>
+using namespace std;
+
+const int NUM_PHILOSOPHERS = 5;
+mutex forks[NUM_PHILOSOPHERS]; 
+mutex print_mutex; //  new mutex for synchronized console output
+
+void safe_print(const string &msg) {
+    lock_guard<mutex> lock(print_mutex);
+    cout << msg << endl;
+}
+
+void philosopher(int id) {
+    int left = id;
+    int right = (id + 1) % NUM_PHILOSOPHERS;
+
+    for (int i = 0; i < 1; i++) {
+        safe_print("Philosopher " + to_string(id) + " is thinking");
+        this_thread::sleep_for(chrono::milliseconds(500));
+
+        safe_print("Philosopher " + to_string(id) + " is hungry");
+        lock(forks[left], forks[right]);
+
+        lock_guard<mutex> left_fork(forks[left], adopt_lock);
+        lock_guard<mutex> right_fork(forks[right], adopt_lock);
+
+        safe_print("Philosopher " + to_string(id) + " started eating");
+        this_thread::sleep_for(chrono::milliseconds(600));
+        safe_print("Philosopher " + to_string(id) + " finished eating");
+    }
+}
+
+int main() {
+    thread philosophers[NUM_PHILOSOPHERS];
+
+    for (int i = 0; i < NUM_PHILOSOPHERS; i++) {
+        philosophers[i] = thread(philosopher, i);
+    }
+    
+    for (int i = 0; i < NUM_PHILOSOPHERS; i++) {
+        philosophers[i].join();
+    }
+    safe_print("Dinner done");
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+//explaination
+
+/*
+
+Line-by-line explanation
+#include <iostream>
+#include <mutex>
+#include <thread>
+#include <chrono>
+using namespace std;
+
+
+Include headers for console I/O, mutexes, threads and timing. using namespace std; for brevity.
+
+const int NUM_PHILOSOPHERS = 5;
+mutex forks[NUM_PHILOSOPHERS]; 
+mutex print_mutex; //  new mutex for synchronized console output
+
+
+NUM_PHILOSOPHERS = number of philosophers (and forks).
+
+forks is an array of mutex objects representing forks placed between philosophers.
+
+print_mutex serializes console output so messages from different threads do not interleave.
+
+void safe_print(const string &msg) {
+    lock_guard<mutex> lock(print_mutex);
+    cout << msg << endl;
+}
+
+
+safe_print is a helper that grabs print_mutex with lock_guard (RAII) and prints msg. Ensures lines are printed atomically.
+
+void philosopher(int id) {
+    int left = id;
+    int right = (id + 1) % NUM_PHILOSOPHERS;
+
+
+Each philosopher identified by id.
+
+left and right are the indices of the two forks that philosopher needs: left fork = id, right fork = (id+1) mod N.
+
+    for (int i = 0; i < 1; i++) {
+        safe_print("Philosopher " + to_string(id) + " is thinking");
+        this_thread::sleep_for(chrono::milliseconds(500));
+
+
+The philosopher thinks (here loop 1 iteration). Sleep simulates thinking time.
+
+        safe_print("Philosopher " + to_string(id) + " is hungry");
+        lock(forks[left], forks[right]);
+
+
+Print hungry. Then std::lock(forks[left], forks[right]) locks both mutexes atomically but avoids deadlock: it blocks and acquires both locks using an algorithm that ensures no circular wait among threads trying to lock the same set of mutexes.
+
+        lock_guard<mutex> left_fork(forks[left], adopt_lock);
+        lock_guard<mutex> right_fork(forks[right], adopt_lock);
+
+
+After std::lock has locked both mutexes, we create lock_guards with adopt_lock to take ownership of those already-held locks. These lock_guards ensure the locks are released when they go out of scope (RAII).
+
+        safe_print("Philosopher " + to_string(id) + " started eating");
+        this_thread::sleep_for(chrono::milliseconds(600));
+        safe_print("Philosopher " + to_string(id) + " finished eating");
+    }
+}
+
+
+Philosopher eats for 600 ms, then finishes. When the function's scope ends, the lock_guards are destroyed and both forks (mutexes) are unlocked automatically.
+
+int main() {
+    thread philosophers[NUM_PHILOSOPHERS];
+
+    for (int i = 0; i < NUM_PHILOSOPHERS; i++) {
+        philosophers[i] = thread(philosopher, i);
+    }
+    
+    for (int i = 0; i < NUM_PHILOSOPHERS; i++) {
+        philosophers[i].join();
+    }
+    safe_print("Dinner done");
+}
+
+
+main launches NUM_PHILOSOPHERS threads, each running philosopher(i). Joins them and prints final message.
+
+Key points, guarantees & why this avoids deadlock
+
+std::lock locks multiple mutexes without deadlock: it uses an algorithm that acquires locks in some safe order or retries internally so circular waiting cannot occur. That is the core deadlock-avoidance mechanism here.
+
+adopt_lock tells the lock_guard the mutex is already locked by the current thread; lock_guard just assumes ownership and will unlock on destruction — so no double-unlock.
+
+safe_print prevents interleaved cout outputs — console I/O itself isn’t thread-safe for mixed lines.
+
+Using RAII (lock_guard) ensures exception safety: if something throws after std::lock, the lock_guards will still clean up (assuming they have been created; see subtlety below).
+
+Subtleties / things to mention in viva
+
+Ordering between std::lock and adopt_lock:
+
+std::lock must be called before creating lock_guard with adopt_lock, otherwise adopt_lock would assume ownership of an unlocked mutex (undefined). Your code does this correctly.
+
+Exception safety edge case:
+
+If an exception is thrown after std::lock but before the lock_guard constructors, the locks remain held and might leak. In practice this short window is small; a safer approach is to use std::scoped_lock (C++17) or construct unique_locks and call std::lock(u1, u2) which manages RAII properly.
+
+Single iteration loop:
+
+for (int i = 0; i < 1; i++) means each philosopher eats only once. For more realistic behavior use multiple iterations and random delays.
+
+Starvation:
+
+While std::lock prevents deadlock, starvation (one philosopher repeatedly prevented from getting forks) could still occur due to scheduling. Solutions: waiter (mutex/semaphore) or limit concurrency.
+
+std::scoped_lock alternative:
+
+std::scoped_lock<mutex,mutex> lk(forks[left], forks[right]); (C++17) acquires both mutexes and provides RAII — clearer and safer.
+
+Print mutex:
+
+Necessary because concurrent cout << calls from multiple threads can interleave and garble output.
+
+Correct compile flags:
+
+Compile with -std=c++17 (or newer) and -pthread (on POSIX) to use threads and scoped_lock if needed.
+
+Suggested small improvements (mention if asked)
+
+Replace std::lock + adopt_lock pattern with std::scoped_lock or std::lock with unique_lock objects for stronger exception safety:
+
+std::scoped_lock lk(forks[left], forks[right]);
+
+
+Use randomized thinking/eating times to reduce determinism and better simulate real-world scheduling.
+
+Implement a waiter (single mutex/semaphore) or limit to N-1 philosophers to remove both deadlock and starvation possibilities.
+
+If multiple eat cycles, consider backoff strategy with try_lock to reduce contention.
+
+Viva / cross questions (with short model answers)
+Basic understanding
+
+Q: What problem does this program solve?
+A: The Dining Philosophers concurrency problem — coordinating access to shared resources (forks) to avoid deadlock while philosophers think and eat.
+
+Q: Why could naive implementations deadlock?
+A: If every philosopher picks up their left fork and then waits for the right fork, they form a circular wait — deadlock.
+
+Q: How does your program avoid deadlock?
+A: By using std::lock(forks[left], forks[right]) which atomically acquires both locks without creating a circular wait. Alternatively, one common technique is ordering locks or using a waiter/semaphore.
+
+Q: What does adopt_lock do?
+A: It tells the lock_guard that the mutex is already locked by the current thread (so lock_guard should take ownership without locking it again) and will unlock in destructor.
+
+Q: Why use safe_print with print_mutex?
+A: cout statements from multiple threads can interleave; print_mutex ensures each message prints atomically and cleanly.
+
+Deeper / implementation details
+
+Q: What guarantees does std::lock provide?
+A: It attempts to lock all given mutexes without deadlock; it blocks until all are acquired, using an algorithm that avoids circular waits.
+
+Q: Is the program exception safe? Any leak risk?
+A: Mostly yes because lock_guard releases locks on scope exit, but if an exception is thrown between std::lock and constructing the lock_guards, locks could remain held. Using scoped_lock or unique_lock + std::lock(u1,u2) is safer.
+
+Q: Could starvation still happen?
+A: Yes — std::lock avoids deadlock but scheduling could starve a philosopher repeatedly. A waiter or fairness mechanism can mitigate this.
+
+Q: What is scoped_lock and why prefer it?
+A: std::scoped_lock (C++17) is RAII that can lock multiple mutexes atomically and is exception safe — it's cleaner than separate std::lock + adopt_lock.
+
+Q: Why lock_guard not unique_lock here?
+A: lock_guard is simpler when you only need scoped unlocking. unique_lock is more flexible (can unlock early, move, timed lock). Either works with adopt_lock semantics, but lock_guard is sufficient here.
+
+Edge cases / extensions
+
+Q: What if NUM_PHILOSOPHERS = 1?
+A: Left and right would be same index — std::lock will lock the same mutex twice leading to deadlock or undefined behavior. You must handle that case (avoid locking same mutex twice).
+
+Q: How would you implement a waiter solution?
+A: Use a global mutex or semaphore limiting the number of philosophers simultaneously trying to pick forks (e.g., allow only N-1 philosophers to pick forks).
+
+Q: What if you used try_lock?
+A: try_lock attempts to acquire a lock without blocking. Using it with backoff lets philosophers back off if they can't get both forks, reducing deadlock risk and starvation.
+
+Q: Is the order of left and right important?
+A: Not when using std::lock (it handles ordering), but with manual lock() calls, consistent global ordering avoids circular wait.
+
+Q: How to extend to multiple eating rounds safely?
+A: Use loop with randomized sleeps; ensure locks are always acquired by std::lock or scoped_lock to avoid deadlocks and handle exceptions.
+
+One-minute summary for viva
+
+“This program models Dining Philosophers using an array of mutexes for forks. To pick up both forks without deadlock we use std::lock(forks[left], forks[right]) which acquires both mutexes atomically, then create lock_guards with adopt_lock so they are released automatically. Console output is synchronized with print_mutex. std::lock prevents circular wait and thus avoids deadlock; starvation is still possible and can be mitigated by a waiter or fairness mechanism.”
+
+
+
+*/

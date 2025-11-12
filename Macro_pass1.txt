@@ -1,0 +1,434 @@
+//INPUT :
+// source.txt
+/*
+MACRO
+INCR &A, &B
+ADD &A, &B
+MEND
+START 100
+INCR AREG, BREG
+END
+*/
+
+#include <bits/stdc++.h>
+using namespace std;
+
+struct MNTEntry
+{
+	string name;
+	int mdtIndex;
+};
+
+vector<MNTEntry> MNT;
+vector<string> MDT;
+vector<string> INTERMEDIATE;
+
+void pass1()
+{
+	ifstream fin("source.txt");
+	ofstream mntFile("mnt.txt"), mdtFile("mdt.txt"), interFile("intermediate.txt");
+
+	if (!fin)
+	{
+		cout << "Error: cannot open input file.\n";
+		return;
+	}
+
+	string line, word;
+	bool inMacro = false;
+	string macroName;
+
+	while (getline(fin, line))
+	{
+		stringstream ss(line);
+		ss >> word;
+
+		if (word == "MACRO")
+		{
+			inMacro = true;
+			continue;
+		}
+
+		if (inMacro && macroName.empty())
+		{
+			macroName = word;
+			MNT.push_back({macroName, (int)MDT.size()});
+			continue;
+		}
+
+		if (inMacro)
+		{
+			if (word == "MEND")
+			{
+				MDT.push_back("MEND");
+				macroName.clear();
+				inMacro = false;
+			}
+			else
+			{
+				MDT.push_back(line);
+			}
+		}
+		else
+		{
+			INTERMEDIATE.push_back(line);
+		}
+	}
+
+	// Write to MNT file
+	mntFile << "MNT\n----------------------------\n";
+	for (auto &m : MNT)
+		mntFile << "Macro: " << m.name << " -> MDT Index: " << m.mdtIndex << "\n";
+
+	// Write to MDT file
+	mdtFile << "MDT\n----------------------------\n";
+	for (int i = 0; i < (int)MDT.size(); i++)
+		mdtFile << i << ": " << MDT[i] << "\n";
+
+	// Write Intermediate file
+	interFile << "Intermediate Code\n----------------------------\n";
+	for (auto &line : INTERMEDIATE)
+		interFile << line << "\n";
+
+	cout << "\nPass 1 completed successfully!\n";
+}
+
+int main()
+{
+	cout << "------ PASS 1: MACRO PROCESSOR ------\n";
+	pass1();
+	return 0;
+}
+
+
+// OUTPUT :
+// intermediate.txt
+/*
+Intermediate Code
+----------------------------
+
+START 100
+INCR AREG, BREG
+END
+*/
+
+// mdt.txt
+/*
+MDT
+----------------------------
+0: ADD &A, &B
+1: MEND
+*/
+
+// mnt.txt
+/*
+MNT
+----------------------------
+Macro: INCR -> MDT Index: 0
+*/
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// explaination
+
+/*
+
+Line-by-line explanation (Pass-1 macro processor)
+
+I’ll walk through your entire program in source order and explain what each line / block does and why — including important assumptions and behaviour you should be able to explain in viva.
+
+#include <bits/stdc++.h>
+using namespace std;
+
+
+Includes the whole C++ standard library (shortcut used in competitive coding).
+
+using namespace std; lets you use string, vector, cout etc. without std:: prefix.
+
+struct MNTEntry
+{
+	string name;
+	int mdtIndex;
+};
+
+
+Defines a small struct for one entry of the Macro Name Table (MNT):
+
+name — macro name (e.g., "INCR").
+
+mdtIndex — index (integer) where this macro's definition begins in the Macro Definition Table (MDT).
+
+vector<MNTEntry> MNT;
+vector<string> MDT;
+vector<string> INTERMEDIATE;
+
+
+Global containers:
+
+MNT — vector storing macro metadata (name + start index in MDT).
+
+MDT — vector of strings that holds the macro body lines in sequence.
+
+INTERMEDIATE — vector of source lines with macro definitions removed (macro calls remain). This is the intermediate file for Pass-2.
+
+void pass1()
+{
+	ifstream fin("source.txt");
+	ofstream mntFile("mnt.txt"), mdtFile("mdt.txt"), interFile("intermediate.txt");
+
+
+pass1() opens:
+
+Input: "source.txt" (the source containing MACRO definitions and code).
+
+Outputs: "mnt.txt", "mdt.txt", "intermediate.txt" to write the MNT, MDT and intermediate code respectively.
+
+	if (!fin)
+	{
+		cout << "Error: cannot open input file.\n";
+		return;
+	}
+
+
+If source.txt cannot be opened, print an error and exit pass1() early.
+
+	string line, word;
+	bool inMacro = false;
+	string macroName;
+
+
+Local variables:
+
+line — holds the full text of the current input line (from getline).
+
+word — used to capture the first token from the line (stringstream).
+
+inMacro — flag that indicates whether we are currently inside a macro definition block.
+
+macroName — stores the name of the macro being defined (until MEND).
+
+	while (getline(fin, line))
+	{
+		stringstream ss(line);
+		ss >> word;
+
+
+Main loop: read source file line-by-line into line.
+
+stringstream ss(line); ss >> word; reads the first whitespace-delimited token from that line into word. This token drives logic (e.g., MACRO, macro name, MEND, or normal source tokens like START).
+
+		if (word == "MACRO")
+		{
+			inMacro = true;
+			continue;
+		}
+
+
+If the first token is "MACRO", we start macro-definition mode by setting inMacro = true. The MACRO line itself is not stored in MDT; the next line should be the macro name.
+
+		if (inMacro && macroName.empty())
+		{
+			macroName = word;
+			MNT.push_back({macroName, (int)MDT.size()});
+			continue;
+		}
+
+
+If we are inside a macro and macroName is empty, the current word is taken as the macro's name.
+
+Add an entry to MNT:
+
+name = macroName.
+
+mdtIndex = MDT.size() — the current size of MDT (so the macro’s body will start at this index).
+
+continue to the next line (don’t add the macro-name line to MDT).
+
+		if (inMacro)
+		{
+			if (word == "MEND")
+			{
+				MDT.push_back("MEND");
+				macroName.clear();
+				inMacro = false;
+			}
+			else
+			{
+				MDT.push_back(line);
+			}
+		}
+
+
+If inMacro == true and macroName is already set:
+
+If the line begins with "MEND" → push "MEND" into MDT (marks end-of-macro), clear macroName and exit macro mode (inMacro = false).
+
+Else → push the entire line into MDT (this captures macro body lines, including parameter placeholders like &A and &B).
+
+So MDT accumulates the macro body lines consecutively. Example: "ADD &A, &B" becomes one MDT entry.
+
+		else
+		{
+			INTERMEDIATE.push_back(line);
+		}
+	}
+
+
+If not inside a macro, the line is part of the main program and is appended to INTERMEDIATE. Macro definitions are therefore removed from the intermediate output; macro calls (like INCR AREG, BREG) stay.
+
+	// Write to MNT file
+	mntFile << "MNT\n----------------------------\n";
+	for (auto &m : MNT)
+		mntFile << "Macro: " << m.name << " -> MDT Index: " << m.mdtIndex << "\n";
+
+
+Dumps the in-memory MNT to mnt.txt in readable form. Each line shows the macro name and the index into MDT where its body starts.
+
+	// Write to MDT file
+	mdtFile << "MDT\n----------------------------\n";
+	for (int i = 0; i < (int)MDT.size(); i++)
+		mdtFile << i << ": " << MDT[i] << "\n";
+
+
+Dumps MDT to mdt.txt, prefixing each MDT entry with its index. This index is what mdtIndex in MNT refers to.
+
+	// Write Intermediate file
+	interFile << "Intermediate Code\n----------------------------\n";
+	for (auto &line : INTERMEDIATE)
+		interFile << line << "\n";
+
+
+Writes the intermediate code (original program with macro definitions removed) into intermediate.txt. This is the input that Pass-2 (macro expansion) will read.
+
+	cout << "\nPass 1 completed successfully!\n";
+}
+
+
+Informational message indicating Pass-1 finished.
+
+int main()
+{
+	cout << "------ PASS 1: MACRO PROCESSOR ------\n";
+	pass1();
+	return 0;
+}
+
+
+main() prints a title, calls pass1(), and exits. (This program performs only Pass-1; Pass-2 expansion would be a separate routine.)
+
+Important behavioral notes, assumptions & limitations (mention in viva)
+
+Parameter handling: The macro body uses placeholders &A and &B, but this Pass-1 code does not implement parameter substitution or an Argument List Array (ALA). It simply stores the macro body text with & placeholders in MDT. Actual argument replacement occurs in Pass-2 (not shown here).
+
+Tokenization assumption: It uses stringstream >> word so it reads the first token only. Lines with leading spaces are fine; comments or complex spacing might need care.
+
+Duplicate macro names: The code does not check for duplicate macro definitions — it will append a second MNT entry if the same name appears again.
+
+Nested macros: No support for nested macro definitions or recursive macros. The code expects MACRO then macro name then body then MEND.
+
+No syntax validation: The code assumes the source is syntactically correct (macro name present after MACRO, MEND exists). It does not raise explicit errors for malformed macros.
+
+MDT indexing: mdtIndex = MDT.size() records the start index correctly. This is how Pass-2 will know where to begin expansion.
+
+Intermediate lines keep macro calls as-is. Example: INCR AREG, BREG remains in intermediate — Pass-2 must detect this and expand it.
+
+Typical viva / cross questions (with short model answers)
+
+Below are common questions examiners ask about Pass-1 macro processing; for each I give a concise answer you can use in viva.
+
+Basic & Conceptual
+
+Q: What is a macro?
+A: A macro is a named sequence of instructions that can be expanded inline wherever the macro name is called. It’s a textual substitution mechanism used to avoid repetition.
+
+Q: What is the role of Pass-1 in a macro processor?
+A: Pass-1 scans the source, identifies macro definitions, builds the Macro Name Table (MNT) and Macro Definition Table (MDT), and produces an intermediate source with macro definitions removed.
+
+Q: What are MNT and MDT?
+A: MNT stores macro names with pointers (indices) to their definitions in MDT. MDT stores the actual macro body lines.
+
+Q: How do you know where a macro’s body starts in MDT?
+A: We store mdtIndex = MDT.size() when the macro name is read. That value points to the first MDT entry for that macro.
+
+Q: What does MDT.push_back("MEND") accomplish?
+A: It marks the end of the macro body in MDT. Pass-2 uses this sentinel to stop expansion.
+
+Code-specific
+
+Q: Why do we use stringstream ss(line); ss >> word;?
+A: To extract the first token from line (like MACRO, macro name, MEND, or a normal instruction) which decides how the line will be handled.
+
+Q: Why MNT.push_back({macroName, (int)MDT.size()});?
+A: Because the macro body will be added to MDT starting at the current MDT size; this records the start index.
+
+Q: What is stored in INTERMEDIATE?
+A: The input source lines with macro definitions removed but macro calls retained — e.g., INCR AREG, BREG remains for later expansion.
+
+Q: How does the code detect the macro name line?
+A: It detects MACRO first; the very next non-empty token (line) is treated as the macro name and stored into macroName.
+
+Q: What happens if MEND is missing?
+A: The loop would continue treating lines as part of the macro body until EOF, resulting in incorrect MDT and no intermediate for program logic — so the source must include MEND.
+
+Advanced / Improvement
+
+Q: How would you extend this to handle macro parameters (formal → actual substitution)?
+A: Implement an Argument List Array (ALA):
+
+In Pass-1, when reading the macro header (e.g., INCR &A,&B) record formal parameters and their ALA indices.
+
+Store body lines in MDT using parameter indices/placeholders.
+
+In Pass-2, when a macro call is found (e.g., INCR AREG, BREG), build ALA mapping actuals to formals and substitute while emitting expanded code.
+
+Q: How to detect duplicate macro definitions?
+A: Before pushing a new MNT entry, search MNT for macroName and if found produce an error/warning instead of silently adding a duplicate.
+
+Q: How would you support nested macros or recursive macros?
+A: Nested macros require careful handling: Pass-1 should record nested macro definitions as separate MDT entries and Pass-2 should support expanding macros that produce macro calls. For recursion you must decide policy (allow recursion with expansion depth limit or disallow).
+
+Q: Why don’t we store line numbers? Would that help?
+A: Storing source line numbers in MNT/MDT helps error reporting and debugging. It’s a useful extension.
+
+Q: Complexity: what is the time cost of Pass-1?
+A: Essentially O(N) lines processed; pushing to MDT and INTERMEDIATE are O(1) amortized. Searching for duplicates (if implemented as linear) would add O(M) per macro; using a hash map for MNT makes checks O(1).
+
+Tricky / viva-style
+
+Q: The macro header in input is INCR &A, &B — will your Pass-1 strip spaces or commas?
+A: Current Pass-1 stores the header as INCR &A, &B in MNT/MDT but does not parse it further. Token sanitization and parameter parsing belong in an enhanced Pass-1 or Pass-2 depending on design.
+
+Q: When is intermediate file used and who uses it?
+A: Intermediate file is the macro-free source. Pass-2 (macro expansion) reads it to substitute macro calls, and the expanded output is usually passed to the assembler proper.
+
+Q: How would you detect macro calls in the intermediate file?
+A: During Pass-2, read each line’s first token and check against MNT entries. If a match, expand using MDT starting at stored index.
+
+Q: What if macro is invoked with fewer or more arguments than formal parameters?
+A: The current program doesn’t check arguments — robust implementation should check argument count and either raise an error or apply defaulting rules.
+
+Q: Why is MDT index type int and not size_t?
+A: int is fine for small examples; size_t would be more correct in general as it matches MDT.size() type. Using int may cause a signed/unsigned mismatch warning.
+
+One-minute viva summary you can recite
+
+“Pass-1 scans the source and finds macro definitions between MACRO and MEND. For each macro it records the macro name in the MNT with the current MDT index, stores each body line in MDT, and removes definitions from the main program, writing the rest to an intermediate file. This lets Pass-2 expand macro calls by looking up the macro’s start in MNT and copying lines from MDT until MEND.”
+
+
+
+
+
+
+
+*/

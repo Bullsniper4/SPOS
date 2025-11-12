@@ -1,0 +1,493 @@
+//INPUT :
+
+// intermediate.txt
+/*
+Intermediate Code
+----------------------------
+
+START 100
+INCR AREG, BREG
+END
+*/
+
+// mnt.txt
+/*
+MNT
+----------------------------
+Macro: INCR -> MDT Index: 0
+*/
+
+// mdt.txt
+/*
+MDT
+----------------------------
+0: ADD &A, &B
+1: MEND
+*/
+
+
+// macro_pass2.cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct MNTEntry
+{
+	string name;
+	int mdtIndex;
+};
+
+vector<MNTEntry> MNT;
+vector<string> MDT;
+
+void loadMNT()
+{
+	ifstream mntFile("mnt.txt");
+	if (!mntFile)
+	{
+		cout << "Error: cannot open mnt.txt\n";
+		return;
+	}
+
+	string line;
+	while (getline(mntFile, line))
+	{
+		if (line.find("Macro:") != string::npos)
+		{
+			string name;
+			int index;
+			string temp;
+			stringstream ss(line);
+			ss >> temp >> name >> temp >> temp >> index; // "Macro: NAME -> MDT Index: INDEX"
+			MNT.push_back({name, index});
+		}
+	}
+	mntFile.close();
+}
+
+void loadMDT()
+{
+	ifstream mdtFile("mdt.txt");
+	if (!mdtFile)
+	{
+		cout << "Error: cannot open mdt.txt\n";
+		return;
+	}
+
+	string line;
+	while (getline(mdtFile, line))
+	{
+		if (line.find(":") != string::npos)
+		{
+			string instr = line.substr(line.find(":") + 2);
+			if (instr != "MDT" && instr != "----------------------------")
+				MDT.push_back(instr);
+		}
+	}
+	mdtFile.close();
+}
+
+void pass2()
+{
+	ifstream interFile("intermediate.txt");
+	ofstream expanded("expanded.txt"); // <-- Output file changed here
+
+	if (!interFile)
+	{
+		cout << "Error: cannot open intermediate.txt\n";
+		return;
+	}
+
+	loadMNT();
+	loadMDT();
+
+	cout << "\n------ PASS 2: MACRO EXPANSION ------\n";
+	cout << "Expanded Code:\n--------------------------------\n";
+
+	string line, word;
+	while (getline(interFile, line))
+	{
+		// Skip header lines in intermediate.txt
+		if (line.find("Intermediate") != string::npos || line.find("-") != string::npos)
+			continue;
+
+		stringstream ss(line);
+		ss >> word;
+		bool expandedFlag = false;
+
+		for (auto &m : MNT)
+		{
+			if (word == m.name)
+			{
+				expandedFlag = true;
+				int i = m.mdtIndex;
+				while (i < (int)MDT.size() && MDT[i] != "MEND")
+				{
+					cout << MDT[i] << "\n";
+					expanded << MDT[i] << "\n";
+					i++;
+				}
+				break;
+			}
+		}
+
+		if (!expandedFlag && !line.empty())
+		{
+			cout << line << "\n";
+			expanded << line << "\n";
+		}
+	}
+
+	cout << "\nExpanded code successfully written to expanded.txt\n";
+
+	interFile.close();
+	expanded.close();
+}
+
+int main()
+{
+	pass2();
+	return 0;
+}
+
+
+
+//OUTPUT :
+
+//expanded.txt
+/*
+START 100
+ADD &A, &B
+END
+
+*/
+
+
+
+
+
+
+
+
+
+
+
+
+// explaination
+
+/*
+
+Line-by-line explanation
+#include <bits/stdc++.h>
+using namespace std;
+
+
+Includes all standard headers (convenience). using namespace std; avoids std:: prefixes.
+
+struct MNTEntry
+{
+	string name;
+	int mdtIndex;
+};
+
+
+Defines struct for a Macro Name Table entry: macro name and index in MDT where its definition starts (mdtIndex).
+
+vector<MNTEntry> MNT;
+vector<string> MDT;
+
+
+Global containers:
+
+MNT: vector storing macro names + start indices.
+
+MDT: vector storing macro definition lines in order (MDT[0] is first entry).
+
+void loadMNT()
+{
+	ifstream mntFile("mnt.txt");
+	if (!mntFile)
+	{
+		cout << "Error: cannot open mnt.txt\n";
+		return;
+	}
+
+
+loadMNT() opens mnt.txt. If opening fails, prints error and returns early (MNT remains empty).
+
+	string line;
+	while (getline(mntFile, line))
+	{
+		if (line.find("Macro:") != string::npos)
+		{
+			string name;
+			int index;
+			string temp;
+			stringstream ss(line);
+			ss >> temp >> name >> temp >> temp >> index; // "Macro: NAME -> MDT Index: INDEX"
+			MNT.push_back({name, index});
+		}
+	}
+	mntFile.close();
+}
+
+
+Reads file line-by-line. For lines containing "Macro:", it uses a stringstream to parse tokens.
+
+It expects the line format: Macro: <NAME> -> MDT Index: <INDEX>. The ss >> ... extracts tokens in order and finally the integer index.
+
+Adds {name, index} to the MNT vector. Closes file.
+
+void loadMDT()
+{
+	ifstream mdtFile("mdt.txt");
+	if (!mdtFile)
+	{
+		cout << "Error: cannot open mdt.txt\n";
+		return;
+	}
+
+
+loadMDT() opens mdt.txt. If it fails, prints error and returns.
+
+	string line;
+	while (getline(mdtFile, line))
+	{
+		if (line.find(":") != string::npos)
+		{
+			string instr = line.substr(line.find(":") + 2);
+			if (instr != "MDT" && instr != "----------------------------")
+				MDT.push_back(instr);
+		}
+	}
+	mdtFile.close();
+}
+
+
+Reads each line. For lines containing a colon ("0: ADD &A, &B"), it slices substring after ": " to get the instruction text.
+
+Skips header lines like "MDT" or separators. Pushes actual MDT entries into MDT vector in order. Closes file.
+
+void pass2()
+{
+	ifstream interFile("intermediate.txt");
+	ofstream expanded("expanded.txt"); // <-- Output file changed here
+
+	if (!interFile)
+	{
+		cout << "Error: cannot open intermediate.txt\n";
+		return;
+	}
+
+	loadMNT();
+	loadMDT();
+
+
+pass2() opens intermediate.txt and output expanded.txt. If input missing, prints error and exits.
+
+Calls loadMNT() and loadMDT() to populate in-memory tables.
+
+	cout << "\n------ PASS 2: MACRO EXPANSION ------\n";
+	cout << "Expanded Code:\n--------------------------------\n";
+
+
+Prints heading to console.
+
+	string line, word;
+	while (getline(interFile, line))
+	{
+		// Skip header lines in intermediate.txt
+		if (line.find("Intermediate") != string::npos || line.find("-") != string::npos)
+			continue;
+
+
+Reads intermediate.txt line by line. Skips header and dashed lines by checking for keywords.
+
+		stringstream ss(line);
+		ss >> word;
+		bool expandedFlag = false;
+
+
+Tokenizes the line to extract the first token into word (this is used to detect macro calls). expandedFlag tracks whether this line was expanded.
+
+		for (auto &m : MNT)
+		{
+			if (word == m.name)
+			{
+				expandedFlag = true;
+				int i = m.mdtIndex;
+				while (i < (int)MDT.size() && MDT[i] != "MEND")
+				{
+					cout << MDT[i] << "\n";
+					expanded << MDT[i] << "\n";
+					i++;
+				}
+				break;
+			}
+		}
+
+
+Iterates through MNT. If first token word matches a macro name:
+
+Set expandedFlag = true.
+
+Use mdtIndex to start from the macro’s MDT entry (i = m.mdtIndex).
+
+Loop until MDT entry equals "MEND" or end of MDT: print & write each MDT line to expanded.txt. This performs the expansion (textual copy).
+
+break after expanding the matched macro.
+
+		if (!expandedFlag && !line.empty())
+		{
+			cout << line << "\n";
+			expanded << line << "\n";
+		}
+	}
+
+
+If the line was not a macro call and is non-empty, copy it verbatim to output (and to console).
+
+	cout << "\nExpanded code successfully written to expanded.txt\n";
+
+	interFile.close();
+	expanded.close();
+}
+
+
+Print completion message, close files.
+
+int main()
+{
+	pass2();
+	return 0;
+}
+
+
+Program entry — calls pass2() and exits.
+
+What the program produces (from your inputs)
+
+Given:
+
+intermediate.txt line INCR AREG, BREG
+
+mnt.txt mapping INCR → MDT Index: 0
+
+mdt.txt entries starting at 0: ADD &A, &B then MEND
+
+The program will write expanded.txt:
+
+START 100
+ADD &A, &B
+END
+
+
+So the macro call INCR AREG, BREG is replaced by the macro body line (still containing formal parameters &A,&B — no substitution done).
+
+Assumptions, limitations & suggested improvements (mention these in viva)
+
+No parameter substitution
+
+Current Pass-2 copies &A, &B as-is — it does not replace formal parameters &A/&B with actuals AREG/BREG. To be a full macro processor you must implement an Argument List Array (ALA) and do textual substitution during expansion.
+
+MNT parsing is fragile
+
+Parsing mnt.txt assumes exact format Macro: NAME -> MDT Index: INDEX. Any format change will break the ss >> extraction.
+
+MDT parsing expects index: text format
+
+loadMDT() slices after colon + space; if formatting differs it will fail. It also silently ignores header/separator lines by checking strings.
+
+Linear search in MNT
+
+The code scans MNT linearly for each source line. Use unordered_map<string,int> for O(1) lookups (MNT size tends to be small, so this is acceptable academically).
+
+No error for undefined macro calls
+
+If the first token in a line matches no MNT entry, it is copied verbatim. A robust processor could warn when a supposed macro call is unknown.
+
+No nested macro support
+
+If MDT entries themselves contain macro calls, this simple expansion will not recursively expand them. Supporting nested macros requires expanding until no macro names remain (or using recursion/stack with depth limits).
+
+No argument count validation
+
+If you later implement parameter substitution, add checks that actual and formal counts match (or apply defaults).
+
+Trimming/whitespace handling
+
+The code relies on whitespace and exact tokens; consider trimming tokens and stripping commas where needed.
+
+MDT sentinel usage
+
+MEND is used as sentinel. If MEND is missing, expansion will continue to end of MDT or until out-of-bounds — need robust checks and error messages.
+
+File header skipping
+
+Skipping header lines is ad-hoc (line.find("-") != npos). Better to write intermediate without fancy headers or explicitly skip first N header lines.
+
+Viva / Cross Questions (with concise model answers)
+
+Below are likely questions the examiner may ask about Pass-2 macro expansion. Memorise short answers.
+
+Basic
+
+Q: What is the goal of Pass-2 here?
+A: To read the intermediate code and expand macro calls by copying macro bodies from MDT into the output.
+
+Q: What are MNT and MDT and how are they used in Pass-2?
+A: MNT maps macro names to the start index in MDT. MDT stores macro body lines. Pass-2 finds a macro call in MNT and copies MDT entries from that index until MEND.
+
+Q: Why is an intermediate file used?
+A: Because Pass-1 removed macro definitions and produced a code version containing macro calls; Pass-2 uses that to perform expansion without re-reading definitions.
+
+Code-specific
+
+Q: How does loadMNT() parse mnt.txt?
+A: It reads lines containing "Macro:", tokenises the line and extracts the macro name and integer index assuming format Macro: NAME -> MDT Index: INDEX.
+
+Q: How does loadMDT() extract instructions?
+A: It picks substring after the colon (:) plus a space, skips header lines, and pushes the rest into MDT.
+
+Q: What is expandedFlag used for?
+A: To mark whether the current intermediate line was expanded (macro found). If not expanded, the line is copied verbatim.
+
+Q: How would you implement parameter substitution (formal → actual) for ADD &A, &B when called as INCR AREG, BREG?
+A: Build an ALA mapping formals (&A) to actuals (AREG) when encountering a call. While emitting MDT lines, replace each &param with its mapped actual before writing.
+
+Q: What happens if the macro name appears as an operand rather than as the first token?
+A: This implementation only checks the first token (word), so macro calls must appear at the beginning of the line. Macro calls used elsewhere won’t be detected.
+
+Q: How does this code handle nested macros?
+A: It does not — MDT entries are copied once; if those lines contain macro calls they will not be further expanded. To support nesting you must either recursively process expanded output or check MDT lines for macro names and expand them.
+
+Q: What errors should a robust Pass-2 detect?
+A: Missing MDT/MNT files, malformed MNT/MDT entries, undefined macros (macro call with no MNT entry), missing MEND, mismatched macro arguments (if parameters supported), and potential infinite recursion in nested macros.
+
+Performance & design
+
+Q: What is time complexity of expansion?
+A: O(L * M) in the worst naive case, where L is number of intermediate lines and M is number of macros (due to linear search). Using a hash map for MNT reduces it to O(L + total MDT lines).
+
+Q: Why do we use vector<string> for MDT instead of writing directly to file?
+A: MDT must be indexed and referenced by mdtIndex, so MDT must be stored in memory for random-access expansion.
+
+Edge cases / tricky
+
+Q: If a macro is invoked with actuals fewer than formals, what should happen?
+A: A well-designed processor should generate an error or supply defaults. This code currently makes no such checks.
+
+Q: If mnt.txt formatting changes, what fails?
+A: loadMNT() parsing will break because it relies on token positions. Use a stricter format or regex parsing for robustness.
+
+Q: How to extend this to support macros with local labels or symbols?
+A: Use macro relocation or generate uniquely renamed local labels during expansion (for example by suffixing a unique macro instance id) to avoid symbol collisions.
+
+One-minute viva script (say this if asked to summarise)
+
+“Pass-2 loads the MNT and MDT written by Pass-1. For each line in the intermediate file it checks whether the first token is a macro name using MNT; if so it copies MDT entries from the stored start index until MEND into the expanded output. Non-macro lines are copied as-is. Parameter substitution and nested expansion are not implemented in this simple version.”
+
+
+
+
+*/
+

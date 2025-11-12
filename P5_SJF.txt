@@ -1,0 +1,402 @@
+#include <iostream>
+#include <vector>
+using namespace std;
+
+struct Process {
+    int pid;
+    int arrival;
+    int completion;
+    int burst;
+    int turnaround; //completion - arrival
+    int waiting; //turnaround - burst
+    int remaining;
+};
+
+int main() {
+    int n;
+    cout <<"\nEnter number of processes: ";
+    cin >> n; cout << endl;
+
+    vector<Process> p(n);
+
+    for (int i = 0; i < n; i++) {
+        cout << "Enter arrival and burst time for process number " << i + 1 << ": ";
+        cin >> p[i].arrival >> p[i].burst;
+        p[i].pid = i+1;
+        p[i].remaining = p[i].burst;
+    }
+    int completed = 0;
+    vector<int> done(n);
+    for (int i = 0; i < n; i++) {
+        done[i] = 0;
+    }
+    int current_time = 0;
+    int total_TAT = 0;
+    int total_WT = 0;
+
+    while (completed < n) {
+        int idx = -1;
+        int min_remaining = 65534;
+        for (int i = 0; i < n; i++) {
+            if (p[i].arrival <= current_time && done[i] == 0 && p[i].remaining < min_remaining && p[i].remaining > 0) {
+                    min_remaining = p[i].remaining;
+                    idx = i;
+                }
+        }
+        if (idx == -1) { //no process yet
+            current_time++;
+            continue;
+        }
+        p[idx].remaining--;
+
+        cout << "Time: " << current_time << "Process " << p[idx].pid << "\n";
+        current_time++;
+
+        //if process complete
+        if (p[idx].remaining == 0) {
+            done[idx] = 1;
+            completed++;
+            p[idx].completion = current_time;
+            p[idx].turnaround = current_time - p[idx].arrival;
+            p[idx].waiting = p[idx].turnaround - p[idx].burst;
+
+            total_TAT += p[idx].turnaround;
+            total_WT += p[idx].waiting;
+        }
+    }
+
+    cout << "\nPID \t AT \t CT \t BT \t TAT \t TWT \n";
+    for (auto &pr: p) {
+        cout << pr.pid << "\t" << pr.arrival << "\t";
+        cout << pr.completion << "\t" << pr.burst << "\t";
+        cout << pr.turnaround << "\t" << pr.waiting << "\n";
+    }
+    cout << "Average TAT: " << total_TAT / n << "\n";
+    cout << "Average WT: " << total_WT / n << "\n";
+}
+
+
+
+
+
+
+
+
+
+
+
+
+// explaination
+
+/*🧩 Line-by-Line Explanation
+#include <iostream>
+#include <vector>
+using namespace std;
+
+
+Includes standard input-output and the vector container.
+
+using namespace std; allows writing cin and cout directly.
+
+1️⃣ Structure Definition
+struct Process {
+    int pid;
+    int arrival;
+    int completion;
+    int burst;
+    int turnaround; //completion - arrival
+    int waiting; //turnaround - burst
+    int remaining;
+};
+
+
+Defines a Process structure containing:
+
+pid: Process ID
+
+arrival: Arrival Time (AT)
+
+burst: Burst Time (BT)
+
+completion: Completion Time (CT)
+
+turnaround: Turnaround Time = CT − AT
+
+waiting: Waiting Time = TAT − BT
+
+remaining: Remaining Burst Time (used for preemption tracking)
+
+2️⃣ Input Section
+int n;
+cout <<"\nEnter number of processes: ";
+cin >> n; cout << endl;
+
+
+Reads the number of processes n from the user.
+
+vector<Process> p(n);
+
+for (int i = 0; i < n; i++) {
+    cout << "Enter arrival and burst time for process number " << i + 1 << ": ";
+    cin >> p[i].arrival >> p[i].burst;
+    p[i].pid = i+1;
+    p[i].remaining = p[i].burst;
+}
+
+
+Creates a vector of Process objects.
+
+For each process:
+
+Reads Arrival Time and Burst Time.
+
+Assigns a unique process ID.
+
+Sets remaining = burst (for preemptive tracking).
+
+3️⃣ Initialization
+int completed = 0;
+vector<int> done(n);
+for (int i = 0; i < n; i++) {
+    done[i] = 0;
+}
+
+
+completed: tracks how many processes are finished.
+
+done[i]: flag to mark whether a process has finished (0 = not done, 1 = done).
+
+int current_time = 0;
+int total_TAT = 0;
+int total_WT = 0;
+
+
+current_time: acts as the CPU clock (simulation time).
+
+total_TAT & total_WT: accumulate turnaround and waiting times for average calculation.
+
+4️⃣ Main Scheduling Loop
+while (completed < n) {
+
+
+Loops until all processes are completed.
+
+🔹 Selecting the Shortest Remaining Process
+    int idx = -1;
+    int min_remaining = 65534;
+    for (int i = 0; i < n; i++) {
+        if (p[i].arrival <= current_time && done[i] == 0 && p[i].remaining < min_remaining && p[i].remaining > 0) {
+                min_remaining = p[i].remaining;
+                idx = i;
+            }
+    }
+
+
+Scans all processes to find one that:
+
+Has arrived (arrival <= current_time)
+
+Is not yet completed (done[i] == 0)
+
+Has the shortest remaining time
+
+If found, idx holds its index.
+
+65534 is used as a large number (infinity) for initial comparison.
+
+🔹 If No Process is Ready Yet
+    if (idx == -1) { //no process yet
+        current_time++;
+        continue;
+    }
+
+
+If no process has arrived yet, increment current_time (CPU is idle).
+
+🔹 Execute 1 Time Unit of the Chosen Process
+    p[idx].remaining--;
+
+    cout << "Time: " << current_time << "Process " << p[idx].pid << "\n";
+    current_time++;
+
+
+The selected process runs for 1 unit of time (preemption allowed after every unit).
+
+Decrease remaining by 1.
+
+Print which process executed at what time.
+
+Increment current_time.
+
+🔹 If Process Finishes Execution
+    if (p[idx].remaining == 0) {
+        done[idx] = 1;
+        completed++;
+        p[idx].completion = current_time;
+        p[idx].turnaround = current_time - p[idx].arrival;
+        p[idx].waiting = p[idx].turnaround - p[idx].burst;
+
+        total_TAT += p[idx].turnaround;
+        total_WT += p[idx].waiting;
+    }
+}
+
+
+When remaining time becomes 0:
+
+Mark process as done.
+
+Increment completed count.
+
+Compute:
+
+CT = current_time
+
+TAT = CT − AT
+
+WT = TAT − BT
+
+Add to totals.
+
+5️⃣ Final Output
+cout << "\nPID \t AT \t CT \t BT \t TAT \t TWT \n";
+for (auto &pr: p) {
+    cout << pr.pid << "\t" << pr.arrival << "\t";
+    cout << pr.completion << "\t" << pr.burst << "\t";
+    cout << pr.turnaround << "\t" << pr.waiting << "\n";
+}
+
+
+Prints table of all metrics for each process:
+
+PID, Arrival Time, Completion Time, Burst Time, Turnaround Time, Waiting Time.
+
+cout << "Average TAT: " << total_TAT / n << "\n";
+cout << "Average WT: " << total_WT / n << "\n";
+
+
+Prints the average turnaround and waiting times.
+
+🧠 Algorithm Summary
+
+Type: Shortest Remaining Time First (SRTF)
+Nature: Preemptive version of SJF
+Logic:
+
+At every time unit, choose the process with the smallest remaining burst time among those that have arrived.
+
+Preempt (switch) if a new process arrives with a smaller remaining time.
+
+Key Metrics Formulas:
+
+CT = time when process finishes
+
+TAT = CT − AT
+
+WT = TAT − BT
+
+Complexity:
+
+For every time unit, O(n) scan → roughly O(n * total_time).
+
+Could be optimized using a min-heap.
+
+⚙️ Example (for quick viva explanation)
+Input:
+3
+0 5
+1 3
+2 1
+
+Execution order:
+
+P1 arrives at 0 (BT=5)
+
+P2 arrives at 1 (BT=3)
+
+P3 arrives at 2 (BT=1) → shortest → executes first, then P2, then P1.
+
+💬 Viva / Cross Questions (with short answers)
+🔹 Basic Concept
+
+Q: What algorithm is this?
+A: Shortest Job First (SJF) Preemptive, also called Shortest Remaining Time First (SRTF).
+
+Q: Is it preemptive or non-preemptive?
+A: Preemptive — a new process with a shorter remaining time can interrupt the current one.
+
+Q: How is the next process selected?
+A: The one with the smallest remaining burst time among all processes that have arrived.
+
+Q: How do you calculate Turnaround and Waiting Times?
+A:
+
+TAT = CT − AT
+
+WT = TAT − BT
+
+Q: What happens if no process has arrived yet?
+A: CPU stays idle; current_time++ until a process arrives.
+
+🔹 Implementation Specific
+
+Q: Why use remaining field?
+A: To keep track of remaining burst time for preemptive scheduling.
+
+Q: Why print “Time: ... Process ...”?
+A: To show the Gantt chart sequence — which process executed at each time unit.
+
+Q: What is the role of done[] array?
+A: To mark completed processes and prevent their re-selection.
+
+Q: Why initialize min_remaining with a large number (65534)?
+A: Acts as infinity — ensures any valid process with smaller burst is selected.
+
+Q: What is the time complexity?
+A: O(total_time × n) due to the nested scan; can be improved using a priority queue.
+
+🔹 Theory & Conceptual
+
+Q: What is the advantage of SJF (Preemptive)?
+A: Minimizes average waiting and turnaround time — optimal for average performance.
+
+Q: What is the disadvantage?
+A: Requires knowing remaining burst time in advance and may cause starvation for long processes.
+
+Q: What is starvation and how to prevent it?
+A: Long processes may wait indefinitely if short ones keep arriving. Prevent using aging (gradually increase process priority over time).
+
+Q: What happens if two processes have the same remaining time?
+A: The one with the lower index (earlier in input) gets selected first — tie-breaking can be improved using arrival time or PID.
+
+Q: What is CPU utilization?
+A: (Total busy time / Total time) × 100. Idle times reduce utilization.
+
+🔹 Coding / Implementation Details
+
+Q: Why pass-by-value for vector not used here?
+A: Because everything is done in main; no function passing is required.
+
+Q: How to improve this code?
+A: Use priority queue (min-heap) for O(log n) selection, handle ties properly, and compute response time.
+
+Q: How would you display a Gantt Chart?
+A: Record (start_time, pid, end_time) when switching processes, then print sequence visually.
+
+Q: How do you calculate average waiting and turnaround time?
+A: Sum of individual WT/TAT divided by number of processes.
+
+Q: What if all processes arrive at time 0?
+A: Then it behaves like Non-Preemptive SJF — process with smallest burst runs first.
+
+🧾 One-Minute Viva Summary
+
+“This program implements the Shortest Remaining Time First (SRTF) algorithm.
+At each time unit, it picks the ready process with the smallest remaining burst time.
+If a new process arrives with a shorter remaining time, preemption occurs.
+It calculates CT, TAT, and WT for each process and prints the averages.
+SRTF gives the optimal average waiting time but may cause starvation for long processes.”
+
+
+
+*/

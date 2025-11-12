@@ -1,0 +1,522 @@
+// input.txt
+/*
+START 100
+** MOVER AREG, A
+** ADD BREG, B
+A DC 2
+B DS 5
+C DC 1
+END
+*/
+
+// pass1st.cpp
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <map>
+using namespace std;
+
+struct Symbol
+{
+	string name;
+	int addr;
+};
+
+vector<Symbol> symtab;
+
+// Instruction set table
+map<string, string> MOT = {
+	{"STOP", "00"},
+	{"ADD", "01"},
+	{"SUB", "02"},
+	{"MULT", "03"},
+	{"MOVER", "04"},
+	{"MOVEM", "05"},
+	{"COMP", "06"},
+	{"BC", "07"},
+	{"DIV", "08"},
+	{"READ", "09"},
+	{"PRINT", "10"}};
+
+void addSymbol(string label, int lc)
+{
+	for (auto &s : symtab)
+		if (s.name == label)
+			return; // avoid duplicates
+	symtab.push_back({label, lc});
+}
+
+int main()
+{
+	ifstream fin("input.txt");
+	ofstream fout("intermediate.txt");
+	ofstream fsym("symtab.txt");
+
+	if (!fin)
+	{
+		cout << "Error: input.txt not found!\n";
+		return 0;
+	}
+
+	string label, opcode, op1, op2;
+	int lc = 0, startAddr = 0;
+
+	fin >> opcode;
+	if (opcode == "START")
+	{
+		fin >> startAddr;
+		lc = startAddr;
+		fout << lc << "\tSTART\t" << startAddr << "\n";
+	}
+
+	while (fin >> label)
+	{
+		if (label == "END")
+		{
+			fout << lc << "\tEND\n";
+			break;
+		}
+
+		fin >> opcode;
+
+		if (opcode == "DS")
+		{
+			fin >> op1;
+			addSymbol(label, lc);
+			fout << lc << "\t(DL,02)\t(C," << op1 << ")\n";
+			lc += stoi(op1);
+		}
+		else if (opcode == "DC")
+		{
+			fin >> op1;
+			addSymbol(label, lc);
+			fout << lc << "\t(DL,01)\t(C," << op1 << ")\n";
+			lc++;
+		}
+		else
+		{
+			// IS Instructions (imperative statements)
+			fin >> op1 >> op2;
+			if (label != "")
+				addSymbol(label, lc);
+
+			string code = MOT[opcode];
+			fout << lc << "\t(IS," << code << ")\t" << op1 << ",\t" << op2 << "\n";
+			lc++;
+		}
+	}
+
+	// Write symbol table
+	for (auto &s : symtab)
+		fsym << s.name << "\t" << s.addr << "\n";
+
+	cout << "\nPASS 1 completed successfully.\n";
+	cout << "Generated: intermediate.txt and symtab.txt\n";
+
+	fin.close();
+	fout.close();
+	fsym.close();
+	return 0;
+}
+
+// OUTPUT :
+
+// intermediate.txt
+/*
+100	START	100
+100	(IS,04)	AREG,,	A
+101	(IS,01)	BREG,,	B
+102	(DL,01)	(C,2)
+103	(DL,02)	(C,5)
+108	(DL,01)	(C,1)
+109	END
+*/
+
+// symtab.txt
+/*
+A	102
+B	103
+C	108
+*/
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// viva
+/*
+
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <map>
+using namespace std;
+Includes standard headers:
+
+<iostream> for console I/O (cout).
+
+<fstream> for file streams (ifstream, ofstream).
+
+<string> for std::string.
+
+<vector> for std::vector.
+
+<map> for std::map.
+
+using namespace std; lets the code use string, vector, map, cout etc. without std:: prefix.
+
+cpp
+Copy code
+struct Symbol
+{
+	string name;
+	int addr;
+};
+Defines a Symbol structure with two fields:
+
+name — the label (symbol) text.
+
+addr — the address (value of the location counter where the symbol is defined).
+
+Used to store entries in the in-memory symbol table.
+
+cpp
+Copy code
+vector<Symbol> symtab;
+Declares symtab, a dynamic list (vector) of Symbol structs — this is the symbol table maintained during Pass-1.
+
+cpp
+Copy code
+// Instruction set table
+map<string, string> MOT = {
+	{"STOP", "00"},
+	{"ADD", "01"},
+	{"SUB", "02"},
+	{"MULT", "03"},
+	{"MOVER", "04"},
+	{"MOVEM", "05"},
+	{"COMP", "06"},
+	{"BC", "07"},
+	{"DIV", "08"},
+	{"READ", "09"},
+	{"PRINT", "10"}};
+MOT (Machine/Opcode Table) maps mnemonic strings (like "MOVER") to their opcode codes (strings like "04").
+
+Used to translate instruction mnemonics into numeric opcode values for the intermediate file.
+
+cpp
+Copy code
+void addSymbol(string label, int lc)
+{
+	for (auto &s : symtab)
+		if (s.name == label)
+			return; // avoid duplicates
+	symtab.push_back({label, lc});
+}
+addSymbol function adds a new symbol (label) with address lc to symtab.
+
+It first loops through existing entries; if a symbol with same name exists, it returns without adding (so duplicates are silently ignored).
+
+If not found, it pushes a new Symbol{label, lc} to symtab.
+
+cpp
+Copy code
+int main()
+{
+	ifstream fin("input.txt");
+	ofstream fout("intermediate.txt");
+	ofstream fsym("symtab.txt");
+main() start.
+
+Opens three files:
+
+fin — input source file "input.txt" (assembler source).
+
+fout — output intermediate file "intermediate.txt".
+
+fsym — output symbol table file "symtab.txt".
+
+cpp
+Copy code
+	if (!fin)
+	{
+		cout << "Error: input.txt not found!\n";
+		return 0;
+	}
+Checks if input.txt was opened successfully. If not, prints error and exits program (returns 0).
+
+cpp
+Copy code
+	string label, opcode, op1, op2;
+	int lc = 0, startAddr = 0;
+Declares token variables:
+
+label — token read from the first column on each line (expected label or placeholder).
+
+opcode — opcode or assembler directive token.
+
+op1, op2 — operand tokens (register, symbol, constant).
+
+lc — location counter, initialized 0.
+
+startAddr — will hold start address if START directive present.
+
+cpp
+Copy code
+	fin >> opcode;
+	if (opcode == "START")
+	{
+		fin >> startAddr;
+		lc = startAddr;
+		fout << lc << "\tSTART\t" << startAddr << "\n";
+	}
+Reads first token from file into opcode.
+
+If the token is "START", reads the next token as startAddr, sets lc = startAddr, and writes a START entry to the intermediate file.
+
+Notes:
+
+This assumes the file's very first token is either START or something else; if not START, that token is consumed and lost (code does not push it back).
+
+cpp
+Copy code
+	while (fin >> label)
+	{
+Main processing loop: repeatedly reads the next token into label.
+
+Each iteration expects token layout where the leftmost field is read into label. If a source line has no label, you must supply a placeholder (e.g., **) so token positions align.
+
+cpp
+Copy code
+		if (label == "END")
+		{
+			fout << lc << "\tEND\n";
+			break;
+		}
+If the label token equals "END", writes END and current lc to intermediate file and breaks the loop — assembly source ended.
+
+cpp
+Copy code
+		fin >> opcode;
+Reads the next token as opcode. At this point, the code assumes the token sequence on the line is: <label> <opcode> <op1> <op2> (or similar).
+
+cpp
+Copy code
+		if (opcode == "DS")
+		{
+			fin >> op1;
+			addSymbol(label, lc);
+			fout << lc << "\t(DL,02)\t(C," << op1 << ")\n";
+			lc += stoi(op1);
+		}
+Handles DS (Define Storage) directive:
+
+Reads op1 (size).
+
+Calls addSymbol(label, lc) to record the label's address.
+
+Writes a directive entry to intermediate.txt in the format lc (DL,02) (C,size).
+
+Increments lc by stoi(op1) — reserving op1 words in memory.
+
+cpp
+Copy code
+		else if (opcode == "DC")
+		{
+			fin >> op1;
+			addSymbol(label, lc);
+			fout << lc << "\t(DL,01)\t(C," << op1 << ")\n";
+			lc++;
+		}
+Handles DC (Define Constant) directive:
+
+Reads op1 (constant value).
+
+Adds label with current lc.
+
+Writes (DL,01) (directive code for DC) and (C,value) to intermediate file.
+
+Increments lc by 1 (one memory word allocated).
+
+cpp
+Copy code
+		else
+		{
+			// IS Instructions (imperative statements)
+			fin >> op1 >> op2;
+			if (label != "")
+				addSymbol(label, lc);
+
+			string code = MOT[opcode];
+			fout << lc << "\t(IS," << code << ")\t" << op1 << ",\t" << op2 << "\n";
+			lc++;
+		}
+Handles all other opcodes as machine instructions (Imperative Statements, IS):
+
+Reads two operands: op1 and op2. (Note: the code assumes two operands always exist.)
+
+If label is not empty, calls addSymbol(label, lc) to store label address (useful for labelled instructions).
+
+Looks up numeric opcode from MOT with MOT[opcode] and stores in code.
+
+Writes an intermediate line: lc (IS,code) op1 , op2.
+
+Increments lc by 1 (one word per instruction).
+
+Important subtleties:
+
+Operands may include commas (e.g., AREG,) because >> doesn't remove punctuation.
+
+If opcode is missing in MOT, code will be an empty string — there is no validation/error check.
+
+cpp
+Copy code
+	}
+End of the while loop — continues reading next label token until END or EOF.
+
+cpp
+Copy code
+	// Write symbol table
+	for (auto &s : symtab)
+		fsym << s.name << "\t" << s.addr << "\n";
+After finishing the source scan, writes the contents of symtab to the file symtab.txt. Each line: symbol_name <tab> address.
+
+cpp
+Copy code
+	cout << "\nPASS 1 completed successfully.\n";
+	cout << "Generated: intermediate.txt and symtab.txt\n";
+
+	fin.close();
+	fout.close();
+	fsym.close();
+	return 0;
+}
+Prints completion messages to console.
+
+Closes all open files (fin, fout, fsym).
+
+Returns 0 to indicate normal termination.
+
+Quick summary (why this program is Pass-1)
+It scans the source once, computes addresses using lc for instructions (+1), DC (+1) and DS (+n), records labels with their addresses into a symbol table, and writes an intermediate file that encodes whether an entry is an IS or DL with the opcode/constant values. This intermediate file and symtab are then used by Pass-2 to generate object code.
+
+
+
+
+Important behavioral notes / shortcomings (things to mention in viva)
+
+Label token expectation — The program expects a token in the label column for every line. If a source line has no label, you must give a placeholder (e.g. **). Otherwise token alignment breaks (the opcode token will be read into label and parsing will fail). This is why the sample uses **.
+
+No forward-reference / usage entries — The code only adds labels when they appear as the leftmost token (definitions). It does not add symbols when they are used as operands before definition. A robust pass-1 normally creates symbol entries with undefined addresses (or -1) when symbols are first referenced, and fills addresses when definition encountered.
+
+Operand parsing is naive — fin >> op1 >> op2 treats commas as part of tokens. You’ll see AREG, as token with trailing comma. Intermediate output shows double commas because op1 includes comma. Ideal code should strip commas or parse tokens splitting on ,.
+
+Assumes 2 operands for every instruction — It always reads two operands for IS; instructions with 1 or 0 operands (e.g., STOP, READ A) break this logic.
+
+No literal table, no pool table — The assembler does not handle literals (like ='5') or a literal pool — typical Pass-1 tasks.
+
+No error handling — No checks for undefined opcode (MOT lookup will return empty string if opcode absent), invalid numeric conversions, or malformed source lines.
+
+START handling is fragile — The program reads first token into opcode; if the source file does not begin with START the code ignores that token and proceeds incorrectly.
+
+Duplicate label handling — addSymbol simply ignores a new definition if the name already exists; a real assembler should raise a "multiple definition" error instead of silently ignoring.
+
+No support for comments / blank lines — Comments or blank lines in input.txt will change token stream and break parsing unless they are tokenized consistently.
+
+Output format — Intermediate file uses forms like (IS,04) etc. That’s fine for simple academic assemblers, but watch that op1 and op2 may include trailing punctuation.
+
+B — Likely examiner cross-questions (with short model answers)
+
+Below are common viva questions you should be ready for. I include concise model answers.
+
+Q: What is the job of Pass-1 in a two-pass assembler?
+A: Pass-1 scans source to build symbol table, determine addresses (LC), handle assembler directives (START, DC, DS), create literal/symbol/pool tables, and generate an intermediate file for Pass-2.
+
+Q: What does LC mean? How is it used here?
+A: LC = Location Counter, it tracks the current memory address assigned to the next instruction/data. The code updates lc for IS by +1, DC by +1, and DS by the declared size.
+
+Q: What is the MOT in your program?
+A: MOT is the Machine Opcode Table mapping mnemonics like MOVER to numeric opcode strings used in the intermediate representation.
+
+Q: How does your code add symbols, and where are their addresses stored?
+A: When a label appears in the leftmost column, addSymbol(label, lc) is called; it appends {name, addr} to symtab. Finally symtab is written to symtab.txt.
+
+Q: What would happen if a symbol is used before it is defined?
+A: This program won’t create an entry on first use; it only adds on definition. So forward references are not handled — Pass-2 would fail to resolve the address. A correct Pass-1 should insert a symbol with an undefined address on first reference.
+
+Q: Why do we need an intermediate file?
+A: The intermediate file stores a processed version of source (opcodes replaced by classes and opcode numbers etc.) so Pass-2 can generate final machine code without re-scanning and re-resolving directives.
+
+Q: Explain the difference between DC and DS.
+A: DC (Define Constant) reserves one word and initializes with given constant. DS (Define Storage) reserves n consecutive words (uninitialized). This code increments LC by 1 for DC and by n for DS.
+
+Q: Your code does mid? (trick) — ignore. (Focus on relevant questions.)
+
+Q: What is a literal and is your Pass-1 handling it?
+A: A literal is a constant specified inline (e.g. ='5'). This pass-1 does not handle literals or a literal pool — no literal table or pool management implemented.
+
+Q: How would you modify code to handle forward references?
+A: On encountering a symbol operand, if symbol not in symtab, insert it with a placeholder address (e.g., -1) and keep a list of references for backpatching. When symbol gets defined, update the address in symtab.
+
+Q: How do you detect duplicate symbol definitions in this code?
+A: addSymbol checks for existing name and returns without adding. But it does not flag an error. A correct assembler should report an error for multiple definitions.
+
+Q: What if the source file contains blank lines or comments?
+A: This implementation has no comment/blank-line handling; such lines change token positioning and can break parsing. You must either remove comments before parsing or add logic to skip them.
+
+Q: How does your code parse operands with commas?
+A: It uses fin >> op1 >> op2, so commas remain attached to tokens (e.g., AREG,). Ideally you should strip trailing commas or parse the line with getline() and split tokens more carefully.
+
+Q: Does your assembler support one-operand instructions like READ X or zero-operand STOP?
+A: No — the code always reads two operands for IS instructions, so 0/1-operand instructions will be parsed incorrectly.
+
+Q: What if START is missing?
+A: The program expects the first token possibly to be START. If it's absent the program will have lc=0 and parsing may be misaligned; better to check and handle both cases explicitly.
+
+Q: What is the time complexity of Pass-1?
+A: Roughly O(N * S) where N is number of source lines and S is avg cost to search symtab (current code does linear search). Using a hash map for symbols would make symbol insert/find approximately O(1), making overall O(N).
+
+Q: Why is an assembler typically implemented in two passes?
+A: Pass-1 collects symbol/literal definitions and calculates addresses, while Pass-2 generates actual machine code using those resolved addresses. Two passes handle forward references cleanly.
+
+Q: How would you implement a literal table and pool table?
+A: On encountering literals in Pass-1, add them to LT with no address. Keep track of literal pools; when LTORG or END occurs, assign addresses sequentially from LC to literals in the current pool and update LC.
+
+Q: How to improve the symbol table structure?
+A: Use unordered_map<string,int> for O(1) lookup; store additional metadata (defined/undefined flag, list of reference addresses for backpatching, line number of definition).
+
+Q: What errors should Pass-1 report?
+A: Duplicate symbol definitions, invalid opcode, missing operands, invalid numeric constants, memory overflow (if a DS exceeds allowed memory), and missing END.
+
+Q: In your intermediate file you generate (IS,04). What does 04 mean?
+A: It is the numeric opcode string (from MOT) for the instruction mnemonic — e.g., MOVER maps to 04.
+
+Q: How to handle instructions with labels on same line vs separate line?
+A: This code expects label token always in first column. For flexible parsing, read each source line via getline(), tokenize columns intelligently (label may be ""), then parse opcode and operands accordingly.
+
+Q: If the assembler supports multiple sections or ORG pseudo-op, how would LC handling change?
+A: ORG changes LC to a specified address mid-assembly; multiple sections require separate LCs and symbol scoping. Pass-1 must update LC precisely when ORG/section directives occur.
+
+Q: If MOT[opcode] returns empty (unknown opcode), what happens?
+A: The code will write an empty code and continue — undesirable. Better to check if opcode exists in MOT and raise an error if not.
+
+Q: How can you reduce intermediate file verbosity but preserve needed info for Pass-2?
+A: Keep (class,opcode) pairs and normalized operands (register codes, symbol index instead of name). Use symbol indices instead of full names to speed Pass-2 resolution.
+
+
+*/
