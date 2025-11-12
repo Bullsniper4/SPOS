@@ -78,6 +78,7 @@ int main() {
 
 
 
+
 //explaination
 
 /*
@@ -413,6 +414,7 @@ At any time, the CPU selects the ready process with the highest priority and exe
 If no process has arrived, CPU stays idle.
 It calculates Completion Time, Turnaround Time, and Waiting Time for each process and prints averages.
 It can suffer from starvation, which can be reduced by aging.”
+
 
 
 */
